@@ -614,7 +614,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           Create Staff Account
         </h2>
         <p class="text-[13px] text-[#526b88] mt-1.5 leading-relaxed font-normal">
-          Register your hospital profile (Admin or Clinical Staff) for role-based dashboard access.
+          Register your hospital profile for role-based dashboard access.
         </p>
       </div>
 
@@ -629,12 +629,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <input type="hidden" name="action" value="register">
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-          <input type="text" name="full_name" required placeholder="Full Name (e.g. Sam Junior)" value="<?= htmlspecialchars($_POST['full_name'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+          <input type="text" name="full_name" required placeholder="Full Name " value="<?= htmlspecialchars($_POST['full_name'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-            <input type="text" name="username" required placeholder="Username (e.g. admin)" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+            <input type="text" name="username" required placeholder="Username " value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
           </div>
           <div class="border border-[#c8dcee] rounded-xl bg-white px-2 py-2">
             <select name="role" id="regRoleSelect" onchange="syncDeptWithRole(this.value)" class="w-full text-xs font-semibold bg-white outline-none">
@@ -657,7 +657,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <button type="submit" class="w-full py-3 px-4 bg-[#0260a8] hover:bg-[#024f8c] text-white font-bold rounded-xl shadow-md text-sm transition cursor-pointer">
-          Create Profile &amp; Sign In;
+          Create Profile &amp; Sign In
         </button>
 
         <div class="text-center text-xs text-[#526b88] pt-1">
@@ -687,7 +687,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <input type="hidden" name="action" value="forgot_password">
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-          <input type="text" name="username" required placeholder="Username ()" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+          <input type="text" name="username" required placeholder="Username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
@@ -700,7 +700,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
 
         <button type="submit" class="w-full py-3 px-4 bg-[#0260a8] hover:bg-[#024f8c] text-white font-bold rounded-xl shadow-md text-sm transition cursor-pointer">
-          Reset Password ;
+          Reset Password 
         </button>
 
         <div class="text-center text-xs text-[#526b88] pt-1">

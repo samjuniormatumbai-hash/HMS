@@ -13,26 +13,34 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 date_default_timezone_set('Africa/Nairobi');
 
-// 1. Database Connection Discovery
-$dbHost = 'localhost';
-$dbUser = 'root';
-$dbPass = '';
-$dbName = 'ihms_db';
-$pdo = null;
-$isDbConnected = false;
+// 1. Database Connection Discovery & Shared Real-Time Sync Helper
+if (file_exists(__DIR__ . '/sync_helper.php')) {
+    require_once __DIR__ . '/sync_helper.php';
+} elseif (file_exists(dirname(__DIR__) . '/sync_helper.php')) {
+    require_once dirname(__DIR__) . '/sync_helper.php';
+}
 
-try {
-    $pdo = new PDO("mysql:host={$dbHost};charset=utf8mb4", $dbUser, $dbPass, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_SILENT,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_TIMEOUT => 2
-    ]);
-    $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-    $pdo->exec("USE `{$dbName}`");
-    $isDbConnected = true;
-} catch (\Throwable $e) {
-    $pdo = null;
-    $isDbConnected = false;
+$pdo = function_exists('ihms_get_pdo') ? ihms_get_pdo() : null;
+$isDbConnected = ($pdo !== null);
+
+if (!$pdo) {
+    $dbHost = 'localhost';
+    $dbUser = 'root';
+    $dbPass = '';
+    $dbName = 'ihms_db';
+    try {
+        $pdo = new PDO("mysql:host={$dbHost};charset=utf8mb4", $dbUser, $dbPass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_SILENT,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_TIMEOUT => 2
+        ]);
+        $pdo->exec("CREATE DATABASE IF NOT EXISTS `{$dbName}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+        $pdo->exec("USE `{$dbName}`");
+        $isDbConnected = true;
+    } catch (\Throwable $e) {
+        $pdo = null;
+        $isDbConnected = false;
+    }
 }
 
 // 2. Helper Functions
@@ -44,22 +52,28 @@ function safe_float($v, $d = 0.0) { return (isset($v) && is_numeric($v)) ? (floa
 function ihms_url(string $file, string $tab, array $params = []): string {
     $currentInModules = (basename(dirname($_SERVER['SCRIPT_NAME'] ?? '')) === 'modules');
     $query = !empty($params) ? '&' . http_build_query($params) : '';
+    $qOnly = !empty($params) ? '?' . http_build_query($params) : '';
+
+    if ($currentInModules) {
+        if (file_exists(__DIR__ . '/modules/' . $file)) {
+            return $file . $qOnly;
+        }
+        if (file_exists(__DIR__ . '/' . $file)) {
+            return '../' . $file . $qOnly;
+        }
+        return '../index.php?tab=' . urlencode($tab) . $query;
+    }
 
     // 1. Direct file in current folder
     if (file_exists(__DIR__ . '/' . $file)) {
-        return $file . (!empty($params) ? '?' . http_build_query($params) : '');
+        return $file . $qOnly;
     }
     // 2. Subfolder modules/
-    if (!$currentInModules && file_exists(__DIR__ . '/modules/' . $file)) {
-        return 'modules/' . $file . (!empty($params) ? '?' . http_build_query($params) : '');
+    if (file_exists(__DIR__ . '/modules/' . $file)) {
+        return 'modules/' . $file . $qOnly;
     }
-    // 3. Parent directory if currently running inside modules/
-    if ($currentInModules && file_exists(dirname(__DIR__) . '/' . $file)) {
-        return '../' . $file . (!empty($params) ? '?' . http_build_query($params) : '');
-    }
-    // 4. Master index.php router fallback
-    $prefix = $currentInModules ? '../' : '';
-    return $prefix . 'index.php?tab=' . urlencode($tab) . $query;
+    // 3. Master index.php router fallback
+    return 'index.php?tab=' . urlencode($tab) . $query;
 }
 
 // Base-aware redirect helper to prevent XAMPP Apache 404s
@@ -153,12 +167,12 @@ $currentUser = $_SESSION['user'];
 // Each staff member must only see his own role workstation (e.g. lab_tech -> lab.php, accountant -> billing.php).
 // Only Admin is authorized to see and oversee the work of all staff members (all modules 1 to 10).
 $roleAllowedPages = [
-    'admin'      => ['dashboard.php', 'registration.php', 'triage.php', 'consultation.php', 'lab.php', 'pharmacy.php', 'billing.php', 'receipt.php', 'audit.php', 'settings.php'],
-    'doctor'     => ['consultation.php'],
-    'nurse'      => ['triage.php', 'registration.php'],
-    'lab_tech'   => ['lab.php'],
-    'pharmacist' => ['pharmacy.php'],
-    'accountant' => ['billing.php', 'receipt.php'],
+    'admin'      => ['dashboard.php', 'registration.php', 'triage.php', 'consultation.php', 'lab.php', 'pharmacy.php', 'billing.php', 'receipt.php', 'ehr.php', 'audit.php', 'settings.php'],
+    'doctor'     => ['consultation.php', 'ehr.php'],
+    'nurse'      => ['triage.php', 'registration.php', 'ehr.php'],
+    'lab_tech'   => ['lab.php', 'ehr.php'],
+    'pharmacist' => ['pharmacy.php', 'ehr.php'],
+    'accountant' => ['billing.php', 'receipt.php', 'ehr.php'],
 ];
 
 $roleHomePages = [
@@ -248,25 +262,38 @@ if (!isset($_SESSION['revenue_ledger'])) {
     ];
 }
 
-// Fast Real-Time Transition Handler (Supports instant GET or POST)
+// Load Latest Real-Time Shared State from MySQL (So every role sees live updates!)
+if (function_exists('ihms_load_live_state')) {
+    ihms_load_live_state($pdo);
+}
+
+// Fast Real-Time Transition Handler (Supports instant GET or POST & persists to MySQL)
 if (isset($_REQUEST['action']) && $_REQUEST['action'] === 'transition_stage') {
     $pid = safe_int($_REQUEST['patient_id'] ?? null);
     $toStage = safe_str($_REQUEST['to_stage'] ?? null);
     $allowedStages = ['Registered', 'Triaged', 'In_Consultation', 'Lab_Pending', 'Pharmacy_Pending', 'Billing_Pending', 'Discharged'];
     if ($pid && in_array($toStage, $allowedStages)) {
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) {
-                $p['current_status'] = $toStage;
-                break;
+        if (function_exists('ihms_update_patient')) {
+            ihms_update_patient($pdo, $pid, ['current_status' => $toStage]);
+        } else {
+            foreach ($_SESSION['patients'] as &$p) {
+                if ((int)$p['patient_id'] === $pid) {
+                    $p['current_status'] = $toStage;
+                    break;
+                }
             }
+            unset($p);
         }
         $returnPage = safe_str($_REQUEST['return_page'] ?? null, 'dashboard.php');
-        header("Location: " . $returnPage . "?patient_id={$pid}&msg=stage_transitioned");
+        $tabGuess = str_replace('.php', '', basename($returnPage));
+        if ($tabGuess === 'lab') { $tabGuess = 'laboratory'; }
+        $destUrl = ihms_url(basename($returnPage), $tabGuess, ['patient_id' => $pid, 'msg' => 'stage_transitioned']);
+        header("Location: " . $destUrl);
         exit;
     }
 }
 
-// Add Active Patient to Lifecycle Handler (Used by dashboard.php quick-add modal)
+// Add Active Patient to Lifecycle Handler (Used by dashboard.php quick-add modal & persists to MySQL)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && safe_str($_POST['action'] ?? null) === 'add_lifecycle_patient') {
     $pName  = safe_str($_POST['full_name'] ?? null, 'New Active Patient');
     $phone  = safe_str($_POST['phone'] ?? null, '+254 7' . rand(10000000, 99999999));
@@ -275,27 +302,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && safe_str($_POST['action'] ?? null) 
     $stage  = safe_str($_POST['start_stage'] ?? null, 'Registered');
     $allowedStages = ['Registered', 'Triaged', 'In_Consultation', 'Lab_Pending', 'Pharmacy_Pending', 'Billing_Pending', 'Discharged'];
     if (!in_array($stage, $allowedStages)) { $stage = 'Registered'; }
-    $newId  = count($_SESSION['patients']) + 30;
-    $opd    = 'OPD-2025-' . str_pad($newId, 3, '0', STR_PAD_LEFT);
 
-    array_unshift($_SESSION['patients'], [
-        'patient_id' => $newId, 'opd_number' => $opd, 'full_name' => $pName,
-        'gender' => $gender, 'phone' => $phone, 'payment_scheme' => $scheme, 'current_status' => $stage
-    ]);
+    if (function_exists('ihms_add_patient')) {
+        $newId = ihms_add_patient($pdo, $pName, $gender, $phone, $scheme, $stage);
+    } else {
+        $newId  = count($_SESSION['patients']) + 30;
+        $opd    = 'OPD-2025-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
+        array_unshift($_SESSION['patients'], [
+            'patient_id' => $newId, 'opd_number' => $opd, 'full_name' => $pName,
+            'gender' => $gender, 'phone' => $phone, 'payment_scheme' => $scheme, 'current_status' => $stage
+        ]);
+    }
 
     $returnPage = safe_str($_POST['return_page'] ?? null, 'dashboard.php');
-    header("Location: " . $returnPage . "?patient_id={$newId}&msg=lifecycle_patient_added");
+    $tabGuess = str_replace('.php', '', basename($returnPage));
+    $destUrl = ihms_url(basename($returnPage), $tabGuess, ['patient_id' => $newId, 'msg' => 'lifecycle_patient_added']);
+    header("Location: " . $destUrl);
     exit;
 }
 
-// Active Selected Patient
-$activePatientId = safe_int($_GET['patient_id'] ?? null, $_SESSION['patients'][0]['patient_id'] ?? 19);
-$selectedPatient = $_SESSION['patients'][0] ?? null;
-foreach ($_SESSION['patients'] as $sp) {
-    if ($sp['patient_id'] === $activePatientId) {
-        $selectedPatient = $sp;
-        break;
+// Lightweight Real-Time Polling Endpoint (?ajax_sync=1)
+$ihmsLiveVersion = function_exists('ihms_live_version') ? ihms_live_version($pdo) : md5(json_encode($_SESSION['patients'] ?? []));
+if (isset($_GET['ajax_sync']) && $_GET['ajax_sync'] === '1') {
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
     }
+    echo json_encode([
+        'ok' => true,
+        'version' => $ihmsLiveVersion,
+        'total' => count($_SESSION['patients'] ?? []),
+    ]);
+    exit;
 }
 
 // Active Page Identification
@@ -304,6 +342,38 @@ if ($thisPage === 'index.php') {
     $thisPage = 'dashboard.php';
 }
 $currentTab = safe_str($_GET['tab'] ?? '');
+
+// Smart Role-Queue Auto-Selection when no explicit patient_id is in URL
+$pagePreferredStages = [
+    'registration.php' => ['Registered'],
+    'triage.php'       => ['Registered', 'Triaged'],
+    'consultation.php' => ['Triaged', 'In_Consultation'],
+    'lab.php'          => ['Lab_Pending', 'In_Consultation'],
+    'pharmacy.php'     => ['Pharmacy_Pending'],
+    'billing.php'      => ['Billing_Pending'],
+    'receipt.php'      => ['Discharged', 'Billing_Pending'],
+];
+
+$requestedPid = safe_int($_GET['patient_id'] ?? null, 0);
+if ($requestedPid <= 0 && !empty($_SESSION['patients']) && isset($pagePreferredStages[$thisPage])) {
+    foreach ($pagePreferredStages[$thisPage] as $prefStage) {
+        foreach ($_SESSION['patients'] as $candidate) {
+            if (($candidate['current_status'] ?? '') === $prefStage) {
+                $requestedPid = (int)$candidate['patient_id'];
+                break 2;
+            }
+        }
+    }
+}
+
+$activePatientId = $requestedPid > 0 ? $requestedPid : (int)($_SESSION['patients'][0]['patient_id'] ?? 19);
+$selectedPatient = $_SESSION['patients'][0] ?? null;
+foreach ($_SESSION['patients'] as $sp) {
+    if ((int)$sp['patient_id'] === $activePatientId) {
+        $selectedPatient = $sp;
+        break;
+    }
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -311,6 +381,7 @@ $currentTab = safe_str($_GET['tab'] ?? '');
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AfyaSmart IHMS - Integrated Hospital Management System</title>
+  <script>window.__IHMS_LIVE_VERSION = <?= json_encode($ihmsLiveVersion) ?>;</script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -411,7 +482,7 @@ $currentTab = safe_str($_GET['tab'] ?? '');
           <span>AfyaSmart</span>
           
         </h1>
-        <p class="text-xs text-blue-100 font-medium">Your Health, Our Priority</p>
+        <p class="text-xs text-blue-100 font-medium">Your Health, Our Priority </p>
       </div>
     </div>
 
@@ -497,7 +568,7 @@ $currentTab = safe_str($_GET['tab'] ?? '');
       </div>
 
       <!-- 1-Click Dark Blue Theme Switcher -->
-      <a href="<?= $thisPage ?>?theme=<?= $isDarkBlue ? 'default' : 'dark_blue' ?>&patient_id=<?= $activePatientId ?>" class="text-xs px-3 py-1.5 rounded-xl border <?= $isDarkBlue ? 'border-sky-400 bg-sky-950/70 text-sky-200' : 'border-blue-400/40 bg-blue-800/80 hover:bg-blue-800 text-white' ?> font-bold transition flex items-center gap-1.5 shadow-xs" title="Switch Theme Color">
+      <a href="<?= ihms_url($thisPage, $currentTab ?: 'dashboard', ['theme' => $isDarkBlue ? 'default' : 'dark_blue', 'patient_id' => $activePatientId]) ?>" class="text-xs px-3 py-1.5 rounded-xl border <?= $isDarkBlue ? 'border-sky-400 bg-sky-950/70 text-sky-200' : 'border-blue-400/40 bg-blue-800/80 hover:bg-blue-800 text-white' ?> font-bold transition flex items-center gap-1.5 shadow-xs" title="Switch Theme Color">
         <i class="fa-solid <?= $isDarkBlue ? 'fa-sun text-amber-300' : 'fa-moon text-sky-200' ?>"></i>
         <span class="hidden md:inline"><?= $isDarkBlue ? 'Classic Blue' : 'Dark Blue' ?></span>
       </a>
@@ -517,11 +588,12 @@ $currentTab = safe_str($_GET['tab'] ?? '');
   <div class="bg-blue-900 text-blue-100 text-[11px] px-5 py-1.5 flex flex-wrap items-center justify-between border-b border-blue-800 no-print">
     <div class="flex items-center gap-2 font-mono">
       <span class="h-2 w-2 rounded-full <?= $isDbConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400' ?>"></span>
-      
+      <span><?= $isDbConnected ? '' : 'Self-Contained Session Storage Mode' ?></span>
+      <span class="text-blue-300 hidden sm:inline"></span>
       
     </div>
     <div class="font-mono text-[10px] text-blue-300">
-     
+    
     </div>
   </div>
 
@@ -538,7 +610,7 @@ $currentTab = safe_str($_GET['tab'] ?? '');
             <span><?= $currentUser['role'] === 'admin' ? 'Hospital Operations' : 'My Workstation' ?></span>
           </span>
           <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#06559d] text-white font-mono">
-            
+            <?= $currentUser['role'] === 'admin' ? '' : strtoupper(htmlspecialchars(str_replace('_', ' ', $currentUser['role']))) ?>
           </span>
         </div>
 
@@ -625,6 +697,16 @@ $currentTab = safe_str($_GET['tab'] ?? '');
           </a>
         <?php endif; ?>
 
+        <?php if ($currentUser['role'] === 'admin' || in_array('ehr.php', $allowedPagesForUser)): ?>
+          <!-- Patient Health Records (EHR) -->
+          <a href="<?= ihms_url('ehr.php', 'ehr', ['patient_id' => $activePatientId]) ?>"
+             class="flex items-center gap-3 px-4 py-3 border-b <?= $isDarkBlue ? 'border-[#1b3b6f]/50' : 'border-[#c6e1f8]/50' ?> transition <?= $thisPage === 'ehr.php' || $currentTab === 'ehr' ? 'bg-[#0260a8] text-white font-bold shadow-xs' : ($isDarkBlue ? 'text-slate-200 hover:bg-[#123158]' : 'text-[#0f3e6f] hover:bg-[#d9ecfa] font-medium') ?>">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold <?= $thisPage === 'ehr.php' || $currentTab === 'ehr' ? 'bg-white text-[#0260a8]' : ($isDarkBlue ? 'bg-slate-800 text-sky-300' : 'bg-emerald-100 text-emerald-700') ?>"><i class="fa-solid fa-heart-pulse text-[10px]"></i></span>
+            <i class="fa-solid fa-file-medical text-sm w-4 text-center <?= $thisPage === 'ehr.php' || $currentTab === 'ehr' ? 'text-white' : 'text-emerald-600' ?>"></i>
+            <span class="text-xs">Patient Health Records</span>
+          </a>
+        <?php endif; ?>
+
         <?php if ($currentUser['role'] === 'admin' || in_array('audit.php', $allowedPagesForUser)): ?>
           <!-- 9. Audit Logs -->
           <a href="<?= ihms_url('audit.php', 'audit') ?>"
@@ -646,7 +728,16 @@ $currentTab = safe_str($_GET['tab'] ?? '');
         <?php endif; ?>
       </div>
 
-      
+      <!-- Quick Switcher Footer: ONLY ADMIN CAN SEE ALL STAFF ROLES -->
+      <?php if ($currentUser['role'] === 'admin'): ?>
+        <div class="p-3 <?= $isDarkBlue ? 'bg-[#07162c] border-t border-[#1b3b6f]' : 'bg-white/60 border-t border-[#c6e1f8]' ?> text-[11px] space-y-1">
+          <div class="flex items-center justify-between">
+            <span class="text-slate-400 font-bold block uppercase tracking-wider text-[10px]"></span>
+            <span class="text-[9px] bg-amber-100 text-amber-900 px-1.5 py-0.2 rounded font-bold font-mono"></span>
+          </div>
+         
+        </div>
+      <?php endif; ?>
     </aside>
 
     <!-- RIGHT WORKSPACE (Fills all remaining space) -->
@@ -660,17 +751,31 @@ $currentTab = safe_str($_GET['tab'] ?? '');
             <span>Active session switched to <strong><?= htmlspecialchars($currentUser['full_name']) ?></strong> (<?= strtoupper(htmlspecialchars($currentUser['role'])) ?> &bull; <?= htmlspecialchars($currentUser['department'] ?? 'Station') ?>).</span>
           </div>
         </div>
+      <?php elseif (isset($_GET['msg']) && in_array($_GET['msg'], ['routed_to_triage', 'routed_to_doctor', 'routed_to_lab', 'routed_to_pharmacy', 'routed_to_billing', 'stage_transitioned', 'lifecycle_patient_added'])): ?>
+        <?php
+          $msgTextMap = [
+            'routed_to_triage'       => 'Patient saved & routed live to the Triage Desk queue.',
+            'routed_to_doctor'       => 'Vitals saved! Patient is now visible in the Doctor Consultation queue.',
+            'routed_to_lab'          => 'Lab order sent! Patient is now visible in the Diagnostic Laboratory queue.',
+            'routed_to_pharmacy'     => 'Prescription / Lab findings synced live to the Pharmacy queue.',
+            'routed_to_billing'      => 'Medications dispensed & stock deducted! Patient is now visible at Billing & POS.',
+            'stage_transitioned'     => 'Patient stage updated in real time across all hospital workstations.',
+            'lifecycle_patient_added'=> 'Patient added and synchronized across all department queues.',
+          ];
+          $bannerMsg = $msgTextMap[$_GET['msg']] ?? 'Department workflow synchronized in real time.';
+        ?>
+        <div class="mb-4 p-3.5 rounded-xl font-medium text-xs flex items-center justify-between <?= $isDarkBlue ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200' : 'bg-emerald-100 text-emerald-900 border border-emerald-300' ?>">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-tower-broadcast text-emerald-600"></i>
+            <span><strong>Live Sync Active:</strong> <?= htmlspecialchars($bannerMsg) ?></span>
+          </div>
+        </div>
       <?php endif; ?>
 
       <?php if (isset($_GET['msg']) && in_array($_GET['msg'], ['access_restricted_role_switch', 'access_restricted_to_workstation', 'role_restricted'])): ?>
         <div class="mb-4 p-3.5 rounded-xl font-medium text-xs flex flex-wrap items-center justify-between gap-2 <?= $isDarkBlue ? 'bg-amber-950/80 border-amber-700 text-amber-200' : 'bg-amber-100 text-amber-900 border border-amber-300' ?>">
           <div class="flex items-center gap-2">
-            <i class="fa-solid fa-lock text-amber-600 text-sm shrink-0"></i>
-            <span><strong>Department Workstation Boundary:</strong> As a <strong><?= htmlspecialchars(ucwords(str_replace('_', ' ', $currentUser['role']))) ?></strong>, your authorized workstation is <strong><?= htmlspecialchars($currentUser['department'] ?? 'Clinical Station') ?></strong>. Only the Hospital Administrator has authorization to view and oversee the work of all staff members.</span>
-          </div>
-          <a href="<?= $logoutDest ?>" class="px-3 py-1.5 rounded-lg bg-[#06559d] hover:bg-[#05437d] text-white font-bold text-[11px] whitespace-nowrap transition shadow-2xs">
-            Sign Out &amp; Login as Admin &rarr;
-          </a>
+          
         </div>
       <?php endif; ?>
 
@@ -704,8 +809,12 @@ $currentTab = safe_str($_GET['tab'] ?? '');
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
-            <a href="<?= $thisPage ?>?action=transition_stage&patient_id=<?= $activePatientId ?>&to_stage=<?= urlencode($nxt['to']) ?>&return_page=<?= urlencode($nxt['page']) ?>" class="px-3.5 py-1.5 rounded-xl bg-[#06559d] hover:bg-[#00407a] text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="<?= ihms_url('ehr.php', 'ehr', ['patient_id' => $activePatientId]) ?>" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-file-medical text-[11px]"></i>
+              <span>Health Record (EHR)</span>
+            </a>
+            <a href="<?= ihms_url($thisPage, $currentTab ?: 'dashboard', ['action' => 'transition_stage', 'patient_id' => $activePatientId, 'to_stage' => $nxt['to'], 'return_page' => $nxt['page']]) ?>" class="px-3.5 py-1.5 rounded-xl bg-[#06559d] hover:bg-[#00407a] text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
               <span><?= $nxt['label'] ?></span>
               <i class="fa-solid fa-arrow-right text-[10px]"></i>
             </a>

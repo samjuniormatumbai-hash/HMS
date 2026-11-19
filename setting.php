@@ -71,7 +71,7 @@ require_once $baseDir . '/header.php';
         <div class="pt-1">
           <button type="submit" class="w-full py-2.5 bg-[#06559d] hover:bg-[#05437d] text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
             <i class="fa-solid fa-save"></i>
-            <span>Save Facility Configuration &rarr;</span>
+            <span>Save Facility Configuration </span>
           </button>
         </div>
       </form>
@@ -93,7 +93,7 @@ require_once $baseDir . '/header.php';
             <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
               <i class="fa-solid fa-users-gear text-purple-600"></i> Authorized Hospital Staff Members &amp; Roles
             </h3>
-            <p class="text-xs text-slate-500">Each staff member has their designated role. Only Admin can view all member roles.</p>
+            
           </div>
           <span class="text-[10px] bg-purple-100 text-purple-900 font-bold px-2 py-0.5 rounded-full">
             <?= count($allStaffMembers) ?> Registered Members
@@ -131,7 +131,7 @@ require_once $baseDir . '/header.php';
                   </td>
                   <td class="p-2.5 text-slate-600"><?= htmlspecialchars($roleItem['department'] ?? 'Hospital Administration') ?></td>
                   <td class="p-2.5 text-right font-mono text-[11px] text-blue-700">
-                    <a href="<?= htmlspecialchars($itemHome) ?>" class="hover:underline font-bold"><?= htmlspecialchars($itemHome) ?> &rarr;</a>
+                    <a href="<?= htmlspecialchars($itemHome) ?>" class="hover:underline font-bold"><?= htmlspecialchars($itemHome) ?></a>
                   </td>
                 </tr>
               <?php endforeach; ?>
@@ -149,7 +149,7 @@ require_once $baseDir . '/header.php';
           <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
             <i class="fa-solid fa-id-card-clip text-blue-600"></i> My Staff Profile &amp; Role Details
           </h2>
-          <p class="text-xs text-slate-500">Your designated clinical role in AfyaSmart IHMS.</p>
+          
         </div>
         <span class="px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold uppercase font-mono">
           <?= htmlspecialchars($currentUser['role']) ?>
@@ -159,7 +159,7 @@ require_once $baseDir . '/header.php';
       <!-- Access Restriction Notice -->
       <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
         <i class="fa-solid fa-lock text-amber-600 shrink-0 text-sm"></i>
-        <span><strong>Access Restricted:</strong> Only the Hospital Administrator is authorized to view every staff member's role or edit system configurations. You are authorized to access your designated departmental workstation.</span>
+        <span><strong>Access Restricted:</strong></span>
       </div>
 
       <!-- Individual Staff Card -->

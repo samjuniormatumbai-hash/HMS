@@ -93,6 +93,7 @@ $stages = [
           <i class="fa-solid fa-file-invoice-dollar text-[10px]"></i><span>Accountant</span>
         </a>
       </div>
+      </div>
     <?php else: ?>
       <!-- Non-Admin: Fixed Assigned Role Badge (No switching or viewing other roles) -->
       <div class="px-3 py-1.5 rounded-xl text-xs font-bold <?= $isDarkBlue ? 'bg-[#0c2340] text-sky-300 border border-[#1b3b6f]' : 'bg-blue-50 text-[#06559d] border border-blue-200' ?> flex items-center gap-2 shadow-2xs select-none">
@@ -219,7 +220,7 @@ $stages = [
           <button type="button" onclick="document.getElementById('lifecycleAddModal').classList.add('hidden')" class="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg cursor-pointer">Cancel</button>
           <button type="submit" class="px-4 py-1.5 bg-[#06559d] hover:bg-[#00407a] text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5">
             <i class="fa-solid fa-circle-check"></i>
-            <span>Admit Patient to Lifecycle &rarr;</span>
+            <span>Admit Patient to Lifecycle ;</span>
           </button>
         </div>
       </form>
@@ -324,7 +325,7 @@ $stages = [
         <span class="<?= $isDarkBlue ? 'text-slate-300' : 'text-slate-600' ?> text-[11px]">
           <?php foreach ($discharged as $dp): ?>
             <a href="receipt.php?patient_id=<?= $dp['patient_id'] ?>" class="inline-block bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded mr-1 hover:bg-emerald-100 font-mono text-[10px]">
-              <?= htmlspecialchars($dp['full_name']) ?> (<?= htmlspecialchars($dp['opd_number']) ?>) &bull; Receipt &rarr;
+              <?= htmlspecialchars($dp['full_name']) ?> (<?= htmlspecialchars($dp['opd_number']) ?>) &bull; Receipt ;
             </a>
           <?php endforeach; ?>
         </span>

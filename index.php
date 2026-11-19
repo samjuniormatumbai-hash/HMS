@@ -1,4 +1,26 @@
 <?php
+/**
+ * =====================================================================
+ * AFYASMART INTEGRATED HOSPITAL MANAGEMENT SYSTEM (IHMS) - MASTER FILE
+ * File: index.php (Complete All-in-One Chapter 1 & Chapter 2 Suite)
+ * Author: Sam Junior Matumbayi (Reg: DSE-02-0171/2025)
+ * Institution: Zetech University - Department of Computer Science
+ * Project: Diploma in Software Engineering Capstone
+ * Tagline: Your Health, Our Priority
+ * 
+ * CORE CHAPTER 1 MODULES INCLUDED (Permanent Left Sidebar 1 to 10):
+ * 1.  Hospital Executive Dashboard (Command Centre & All Modules Hub)
+ * 2.  Patient Intake & Registration (Demographic & OPD Capture)
+ * 3.  Triage Desk & Bio-signals Acuity Assessment (Red/Yellow/Green)
+ * 4.  Clinical Doctor Consultation & Prescription Workstation
+ * 5.  Diagnostic Pathology Laboratory Tests (mRDT & CBC)
+ * 6.  Pharmacy Dispensary & Formulary Stock Tracking
+ * 7.  Cashier Billing Desk & M-Pesa / Cash POS Invoicing
+ * 8.  Official Medical Receipt (80mm POS Thermal & A4 Invoice)
+ * 9.  Security Audit Trail Activity Logs
+ * 10. System Settings & Staff Accounts Manager
+ * =====================================================================
+ */
 ob_start();
 session_start();
 date_default_timezone_set('Africa/Nairobi');
@@ -53,7 +75,9 @@ try {
             current_status ENUM('Registered','Triaged','In_Consultation','Lab_Ordered','Pharmacy','Billed','Discharged') DEFAULT 'Registered',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB;
+    ");
 
+    $pdo->exec("
         CREATE TABLE IF NOT EXISTS audit_logs (
             log_id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NULL,
@@ -67,6 +91,194 @@ try {
 } catch (\Throwable $e) {
     $pdo = null;
     $isDbConnected = false;
+}
+
+if (file_exists(__DIR__ . '/sync_helper.php')) {
+    require_once __DIR__ . '/sync_helper.php';
+}
+
+if (!function_exists('ihms_ensure_live_tables')) {
+    function ihms_ensure_live_tables(?PDO $pdo): void {
+        if (!$pdo) return;
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        try {
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS live_patients (
+                    patient_id INT AUTO_INCREMENT PRIMARY KEY,
+                    opd_number VARCHAR(30) NOT NULL UNIQUE,
+                    full_name VARCHAR(120) NOT NULL,
+                    gender VARCHAR(20) NOT NULL DEFAULT 'Male',
+                    phone VARCHAR(30) NOT NULL DEFAULT '+254 700 000 000',
+                    payment_scheme VARCHAR(60) NOT NULL DEFAULT 'Cash',
+                    current_status VARCHAR(40) NOT NULL DEFAULT 'Registered',
+                    bp_reading VARCHAR(30) DEFAULT '120/80 mmHg',
+                    temperature VARCHAR(20) DEFAULT '36.8',
+                    diagnosis TEXT NULL,
+                    prescription TEXT NULL,
+                    lab_notes TEXT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS live_pharmacy_stock (
+                    item_code VARCHAR(30) PRIMARY KEY,
+                    item_name VARCHAR(140) NOT NULL,
+                    category VARCHAR(60) NOT NULL DEFAULT 'General',
+                    stock_qty INT NOT NULL DEFAULT 100,
+                    unit_price DECIMAL(10,2) NOT NULL DEFAULT 20.00,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS live_revenue_ledger (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    receipt_no VARCHAR(40) NOT NULL UNIQUE,
+                    patient_id INT NOT NULL,
+                    patient_name VARCHAR(120) NOT NULL,
+                    amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                    payment_mode VARCHAR(40) NOT NULL DEFAULT 'M-Pesa STK',
+                    settled_at VARCHAR(30) NOT NULL
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            ");
+            $cnt = (int)$pdo->query("SELECT COUNT(*) FROM live_patients")->fetchColumn();
+            if ($cnt === 0) {
+                $seedPatients = [
+                    [23, 'OPD-2025-023', 'Matty Jeff',     'Female', '+254 712 998 877', 'SHA',               'Discharged',       '118/76 mmHg', '36.6', 'Recovered - Malaria Resolved', 'Coartem completed'],
+                    [22, 'OPD-2025-022', 'Kevin Otieno',   'Male',   '+254 745 112 233', 'Cash',              'Billing_Pending',  '122/80 mmHg', '37.0', 'Acute Tonsillitis',            'Amoxicillin 500mg, Paracetamol'],
+                    [21, 'OPD-2025-021', 'John Kiprono',   'Male',   '+254 711 234 567', 'SHA',               'Pharmacy_Pending', '128/84 mmHg', '38.1', 'Plasmodium falciparum Malaria','Coartem 20/120mg, Paracetamol 500mg'],
+                    [20, 'OPD-2025-020', 'Grace Nyambura', 'Female', '+254 722 345 678', 'Private Insurance', 'Lab_Pending',      '135/88 mmHg', '37.9', 'Suspected Typhoid / Malaria',  'Pending lab confirmation'],
+                    [19, 'OPD-2025-019', 'Samuel Mwangi',  'Male',   '+254 712 345 678', 'Cash',              'Triaged',          '142/90 mmHg', '38.4', 'High fever & headache',        ''],
+                    [18, 'OPD-2025-018', 'Mary Wambui',    'Female', '+254 722 987 654', 'SHA',               'In_Consultation',  '126/82 mmHg', '37.5', 'Acute Upper Respiratory Tract Infection', ''],
+                    [17, 'OPD-2025-017', 'John Ouma',      'Male',   '+254 733 456 789', 'Cash',              'Registered',       '120/80 mmHg', '36.8', '',                             ''],
+                ];
+                $ins = $pdo->prepare("INSERT IGNORE INTO live_patients (patient_id, opd_number, full_name, gender, phone, payment_scheme, current_status, bp_reading, temperature, diagnosis, prescription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                foreach ($seedPatients as $sp) { $ins->execute($sp); }
+            }
+            $medCnt = (int)$pdo->query("SELECT COUNT(*) FROM live_pharmacy_stock")->fetchColumn();
+            if ($medCnt === 0) {
+                $seedMeds = [
+                    ['MED-001', 'Amoxicillin 500mg Caps',           'Antibiotic',       120, 20.00],
+                    ['MED-002', 'Paracetamol 500mg Tabs',           'Analgesic',        350, 10.00],
+                    ['MED-003', 'Artemether/Lumefantrine 20/120mg', 'Antimalarial',     95,  25.00],
+                    ['MED-004', 'Metformin 500mg Tabs',             'Antidiabetic',     80,  15.00],
+                    ['MED-005', 'Amlodipine 5mg Tabs',              'Antihypertensive', 70,  18.00],
+                    ['MED-006', 'Cetirizine 10mg Tabs',             'Antihistamine',    140, 12.00],
+                    ['MED-007', 'Omeprazole 20mg Caps',             'Gastrointestinal', 110, 22.00],
+                    ['MED-008', 'Oral Rehydration Salts (ORS)',     'Supplements',      200, 30.00],
+                ];
+                $insM = $pdo->prepare("INSERT IGNORE INTO live_pharmacy_stock (item_code, item_name, category, stock_qty, unit_price) VALUES (?, ?, ?, ?, ?)");
+                foreach ($seedMeds as $sm) { $insM->execute($sm); }
+            }
+            $revCnt = (int)$pdo->query("SELECT COUNT(*) FROM live_revenue_ledger")->fetchColumn();
+            if ($revCnt === 0) {
+                $seedRev = [
+                    ['REC-71958', 10, 'Faith Muthoni',   3250.00, 'M-Pesa STK', '07:30:00'],
+                    ['REC-71960', 12, 'Dennis Kipchoge', 3250.00, 'Cash',       '08:15:00'],
+                    ['REC-71967', 23, 'Matty Jeff',      3250.00, 'M-Pesa STK', '09:40:00'],
+                ];
+                $insR = $pdo->prepare("INSERT IGNORE INTO live_revenue_ledger (receipt_no, patient_id, patient_name, amount, payment_mode, settled_at) VALUES (?, ?, ?, ?, ?, ?)");
+                foreach ($seedRev as $sr) { $insR->execute($sr); }
+            }
+        } catch (\Throwable $e) {}
+    }
+    function ihms_load_live_state(?PDO $pdo): void {
+        if (!$pdo) return;
+        ihms_ensure_live_tables($pdo);
+        try {
+            $rows = $pdo->query("SELECT patient_id, opd_number, full_name, gender, phone, payment_scheme, current_status, bp_reading, temperature, diagnosis, prescription, lab_notes, updated_at FROM live_patients ORDER BY updated_at DESC, patient_id DESC")->fetchAll();
+            if (is_array($rows) && count($rows) > 0) {
+                foreach ($rows as &$r) { $r['patient_id'] = (int)$r['patient_id']; }
+                unset($r);
+                $_SESSION['patients'] = $rows;
+            }
+            $medRows = $pdo->query("SELECT item_code, item_name, category, stock_qty, unit_price FROM live_pharmacy_stock ORDER BY item_code ASC")->fetchAll();
+            if (is_array($medRows) && count($medRows) > 0) {
+                foreach ($medRows as &$m) { $m['stock_qty'] = (int)$m['stock_qty']; $m['unit_price'] = (float)$m['unit_price']; }
+                unset($m);
+                $_SESSION['pharmacy_inventory'] = $medRows;
+            }
+            $revRows = $pdo->query("SELECT receipt_no, patient_id, patient_name, amount, payment_mode, settled_at FROM live_revenue_ledger ORDER BY id DESC")->fetchAll();
+            if (is_array($revRows) && count($revRows) > 0) {
+                foreach ($revRows as &$rv) { $rv['patient_id'] = (int)$rv['patient_id']; $rv['amount'] = (float)$rv['amount']; }
+                unset($rv);
+                $_SESSION['revenue_ledger'] = $revRows;
+            }
+        } catch (\Throwable $e) {}
+    }
+    function ihms_add_patient(?PDO $pdo, string $fullName, string $gender, string $phone, string $scheme, string $status = 'Registered'): int {
+        $newId = 0;
+        $opd = 'OPD-' . date('Y') . '-' . str_pad((string)rand(100, 999), 3, '0', STR_PAD_LEFT);
+        if ($pdo) {
+            ihms_ensure_live_tables($pdo);
+            try {
+                $maxId = (int)$pdo->query("SELECT COALESCE(MAX(patient_id), 23) FROM live_patients")->fetchColumn();
+                $opd = 'OPD-' . date('Y') . '-' . str_pad((string)($maxId + 1), 3, '0', STR_PAD_LEFT);
+                $stmt = $pdo->prepare("INSERT INTO live_patients (opd_number, full_name, gender, phone, payment_scheme, current_status) VALUES (?, ?, ?, ?, ?, ?)");
+                if ($stmt->execute([$opd, $fullName, $gender, $phone, $scheme, $status])) { $newId = (int)$pdo->lastInsertId(); }
+            } catch (\Throwable $e) {}
+        }
+        if ($newId <= 0) {
+            $ids = array_column($_SESSION['patients'] ?? [], 'patient_id');
+            $newId = (!empty($ids) ? max($ids) : 23) + 1;
+            $opd = 'OPD-' . date('Y') . '-' . str_pad((string)$newId, 3, '0', STR_PAD_LEFT);
+        }
+        if (!isset($_SESSION['patients'])) $_SESSION['patients'] = [];
+        array_unshift($_SESSION['patients'], ['patient_id' => $newId, 'opd_number' => $opd, 'full_name' => $fullName, 'gender' => $gender, 'phone' => $phone, 'payment_scheme' => $scheme, 'current_status' => $status, 'bp_reading' => '120/80 mmHg', 'temperature' => '36.8', 'diagnosis' => '', 'prescription' => '', 'lab_notes' => '']);
+        return $newId;
+    }
+    function ihms_update_patient(?PDO $pdo, int $pid, array $updates): void {
+        if ($pid <= 0) return;
+        $allowedCols = ['current_status', 'bp_reading', 'temperature', 'diagnosis', 'prescription', 'lab_notes'];
+        $clean = array_intersect_key($updates, array_flip($allowedCols));
+        if (empty($clean)) return;
+        if ($pdo) {
+            ihms_ensure_live_tables($pdo);
+            try {
+                $sets = []; $vals = [];
+                foreach ($clean as $col => $val) { $sets[] = "`{$col}` = ?"; $vals[] = $val; }
+                $vals[] = $pid;
+                $pdo->prepare("UPDATE live_patients SET " . implode(', ', $sets) . ", updated_at = CURRENT_TIMESTAMP WHERE patient_id = ?")->execute($vals);
+            } catch (\Throwable $e) {}
+        }
+        foreach ($_SESSION['patients'] ?? [] as &$p) {
+            if ((int)$p['patient_id'] === $pid) { foreach ($clean as $k => $v) $p[$k] = $v; break; }
+        }
+        unset($p);
+    }
+    function ihms_deduct_pharmacy_stock(?PDO $pdo, int $units = 2): void {
+        if ($pdo) {
+            ihms_ensure_live_tables($pdo);
+            try { $pdo->prepare("UPDATE live_pharmacy_stock SET stock_qty = GREATEST(0, stock_qty - ?) WHERE stock_qty > 5")->execute([$units]); } catch (\Throwable $e) {}
+        }
+        foreach ($_SESSION['pharmacy_inventory'] ?? [] as &$med) {
+            if ($med['stock_qty'] > 5) $med['stock_qty'] = max(0, (int)$med['stock_qty'] - $units);
+        }
+        unset($med);
+    }
+    function ihms_add_revenue(?PDO $pdo, int $pid, string $patName, float $amount, string $mode = 'M-Pesa STK'): string {
+        $recNo = 'REC-' . rand(71970, 99999); $timeNow = date('H:i:s');
+        if ($pdo) {
+            ihms_ensure_live_tables($pdo);
+            try { $pdo->prepare("INSERT INTO live_revenue_ledger (receipt_no, patient_id, patient_name, amount, payment_mode, settled_at) VALUES (?, ?, ?, ?, ?, ?)")->execute([$recNo, $pid, $patName, $amount, $mode, $timeNow]); } catch (\Throwable $e) {}
+        }
+        if (!isset($_SESSION['revenue_ledger'])) $_SESSION['revenue_ledger'] = [];
+        array_unshift($_SESSION['revenue_ledger'], ['receipt_no' => $recNo, 'patient_id' => $pid, 'patient_name' => $patName, 'amount' => $amount, 'payment_mode' => $mode, 'settled_at' => $timeNow]);
+        return $recNo;
+    }
+    function ihms_live_version(?PDO $pdo): string {
+        if ($pdo) {
+            try {
+                $row = $pdo->query("SELECT COUNT(*) AS c, COALESCE(MAX(updated_at), '') AS m, GROUP_CONCAT(CONCAT(patient_id, ':', current_status) ORDER BY patient_id SEPARATOR '|') AS s FROM live_patients")->fetch();
+                $rev = (int)$pdo->query("SELECT COUNT(*) FROM live_revenue_ledger")->fetchColumn();
+                if ($row) return md5(($row['c'] ?? '') . '|' . ($row['m'] ?? '') . '|' . ($row['s'] ?? '') . '|' . $rev);
+            } catch (\Throwable $e) {}
+        }
+        $parts = [];
+        foreach ($_SESSION['patients'] ?? [] as $p) $parts[] = ($p['patient_id'] ?? '') . ':' . ($p['current_status'] ?? '');
+        return md5(implode('|', $parts) . '|' . count($_SESSION['revenue_ledger'] ?? []));
+    }
 }
 
 // ---------------------------------------------------------------------
@@ -359,7 +571,7 @@ if (isset($_GET['quick_login']) || isset($_GET['quick_role'])) {
 
 // Active Module Tab (Default: 1. Dashboard)
 $activeTab = safe_str($_GET['tab'] ?? null, 'dashboard');
-$allowedTabs = ['dashboard', 'pipeline', 'registration', 'triage', 'consultation', 'laboratory', 'pharmacy', 'billing', 'receipt', 'audit', 'settings', 'login'];
+$allowedTabs = ['dashboard', 'pipeline', 'registration', 'triage', 'consultation', 'laboratory', 'pharmacy', 'billing', 'receipt', 'ehr', 'audit', 'settings', 'login'];
 if (!in_array($activeTab, $allowedTabs)) {
     $activeTab = 'dashboard';
 }
@@ -388,12 +600,23 @@ if ($activeTab === 'login') {
   <div class="mb-5 text-center">
     <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100/80 border border-blue-200/80 text-[#0c477d] text-xs font-bold tracking-tight shadow-xs">
       <span class="w-2 h-2 rounded-full bg-[#0260a8] animate-pulse"></span>
-      <span>AfyaSmart&bull; Clinical Outpatient Portal</span>
+      <span>AfyaSmart IHMS v2.4 &bull; Clinical Outpatient Portal</span>
     </div>
   </div>
 
   <div class="w-full max-w-[480px] bg-white rounded-2xl shadow-xl shadow-blue-900/5 border border-[#d9e6f2] p-8 sm:p-10 transition-all duration-200">
-    
+    <!-- Auth Tabs: Sign In | Create Account | Forgot Password -->
+    <div class="grid grid-cols-3 gap-1 p-1 bg-[#f0f7fd] border border-[#d9e6f2] rounded-xl mb-6 text-xs font-bold">
+      <a href="index.php?tab=login" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'login' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
+        Sign In
+      </a>
+      <a href="index.php?tab=login&mode=register" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'register' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
+        Create Account
+      </a>
+      <a href="index.php?tab=login&mode=forgot" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'forgot' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
+        Forgot Password
+      </a>
+    </div>
 
     <?php if ($authMode === 'login'): ?>
       <div class="mb-6">
@@ -408,7 +631,7 @@ if ($activeTab === 'login') {
       <?php if (isset($_GET['logout'])): ?>
         <div class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
           <i class="fa-solid fa-circle-check text-emerald-600 shrink-0"></i>
-          <span>You have signed out of AfyaSmart IHMS. Sign in to continue.</span>
+          <span>You have signed out of AfyaSmart IHMS. Sign in or select a role below.</span>
         </div>
       <?php endif; ?>
 
@@ -512,7 +735,7 @@ if ($activeTab === 'login') {
         </div>
 
         <button type="submit" class="w-full py-3 px-4 bg-[#0260a8] hover:bg-[#024f8c] text-white font-bold rounded-xl shadow-md text-sm transition cursor-pointer">
-          Create Profile &amp; Sign In ;
+          Create Profile &amp; Sign In &rarr;
         </button>
 
         <div class="text-center text-xs text-[#526b88] pt-1">
@@ -583,6 +806,43 @@ if ($activeTab === 'login') {
       <div class="flex-1 h-px bg-[#d9e6f2]"></div>
     </div>
 
+    <div class="bg-[#f2f8fc] border border-[#d2e4f3] rounded-xl p-3">
+      <div class="flex items-center justify-between text-[11px] font-bold text-[#0c477d] mb-2">
+        <span>Instant 1-Click Role Access:</span>
+        <span class="text-[#0260a8] font-mono text-[10px]">Click any role below</span>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
+        <a href="index.php?quick_login=doctor" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-user-doctor text-blue-600"></i>
+          <span>Doctor</span>
+        </a>
+        <a href="index.php?quick_login=nurse" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-user-nurse text-blue-600"></i>
+          <span>Nurse</span>
+        </a>
+        <a href="index.php?quick_login=pharmacist" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-pills text-blue-600"></i>
+          <span>Pharmacy</span>
+        </a>
+        <a href="index.php?quick_login=lab_tech" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-flask text-blue-600"></i>
+          <span>Lab</span>
+        </a>
+        <a href="index.php?quick_login=accountant" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-receipt text-blue-600"></i>
+          <span>Billing</span>
+        </a>
+        <a href="index.php?quick_login=admin" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
+          <i class="fa-solid fa-shield-halved text-blue-600"></i>
+          <span>Admin</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="mt-4 text-center text-[10px] text-slate-400 font-mono">
+      Sam Junior Matumbayi (Reg: DSE-02-0171/2025) &bull; Zetech University
+    </div>
+  </div>
 
 </body>
 </html>
@@ -613,12 +873,12 @@ $currentUser = $_SESSION['user'];
 // Each staff member must only see his own role workstation (e.g. lab_tech -> lab, accountant -> billing).
 // Only Admin is authorized to see and oversee the work of all staff members (modules 1 to 10).
 $roleAllowedTabs = [
-    'admin'      => ['dashboard', 'pipeline', 'registration', 'triage', 'consultation', 'laboratory', 'pharmacy', 'billing', 'receipt', 'audit', 'settings'],
-    'doctor'     => ['consultation'],
-    'nurse'      => ['triage', 'registration'],
-    'lab_tech'   => ['laboratory'],
-    'pharmacist' => ['pharmacy'],
-    'accountant' => ['billing', 'receipt'],
+    'admin'      => ['dashboard', 'pipeline', 'registration', 'triage', 'consultation', 'laboratory', 'pharmacy', 'billing', 'receipt', 'ehr', 'audit', 'settings'],
+    'doctor'     => ['consultation', 'ehr'],
+    'nurse'      => ['triage', 'registration', 'ehr'],
+    'lab_tech'   => ['laboratory', 'ehr'],
+    'pharmacist' => ['pharmacy', 'ehr'],
+    'accountant' => ['billing', 'receipt', 'ehr'],
 ];
 
 $roleHomeTabs = [
@@ -707,6 +967,19 @@ if (!isset($_SESSION['revenue_ledger'])) {
     ];
 }
 
+// Load Latest Shared Real-Time Hospital State from MySQL (So every staff role stays live in sync!)
+ihms_load_live_state($pdo);
+
+// Fast Real-Time Polling JSON Endpoint (?ajax_sync=1)
+$ihmsLiveVersion = ihms_live_version($pdo);
+if (isset($_GET['ajax_sync']) && $_GET['ajax_sync'] === '1') {
+    while (ob_get_level() > 0) { @ob_end_clean(); }
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    echo json_encode(['ok' => true, 'version' => $ihmsLiveVersion, 'total' => count($_SESSION['patients'] ?? [])]);
+    exit;
+}
+
 // ---------------------------------------------------------------------
 // 3. ACTION POST & GET HANDLERS (Registration, Transitions, Triage, Consult, Dispense, Bill)
 // ---------------------------------------------------------------------
@@ -716,12 +989,7 @@ if (isset($_REQUEST['action']) && $_REQUEST['action'] === 'transition_stage') {
     $toStage = safe_str($_REQUEST['to_stage'] ?? null);
     $allowedStages = ['Registered', 'Triaged', 'In_Consultation', 'Lab_Pending', 'Pharmacy_Pending', 'Billing_Pending', 'Discharged'];
     if ($pid && in_array($toStage, $allowedStages)) {
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) {
-                $p['current_status'] = $toStage;
-                break;
-            }
-        }
+        ihms_update_patient($pdo, $pid, ['current_status' => $toStage]);
         $returnTab = safe_str($_REQUEST['return_tab'] ?? null, 'dashboard');
         header("Location: index.php?tab=" . urlencode($returnTab) . "&patient_id={$pid}&msg=stage_transitioned");
         exit;
@@ -737,13 +1005,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone  = safe_str($_POST['phone'] ?? null, '+254 700 000 000');
         $gender = safe_str($_POST['gender'] ?? null, 'Male');
         $scheme = safe_str($_POST['payment_scheme'] ?? null, 'Cash');
-        $newId  = count($_SESSION['patients']) + 25;
-        $opd    = 'OPD-2025-' . str_pad($newId, 3, '0', STR_PAD_LEFT);
-
-        array_unshift($_SESSION['patients'], [
-            'patient_id' => $newId, 'opd_number' => $opd, 'full_name' => $pName,
-            'gender' => $gender, 'phone' => $phone, 'payment_scheme' => $scheme, 'current_status' => 'Registered'
-        ]);
+        $newId = ihms_add_patient($pdo, $pName, $gender, $phone, $scheme, 'Registered');
         header("Location: index.php?tab=triage&patient_id={$newId}&msg=patient_registered");
         exit;
     }
@@ -753,39 +1015,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pName  = safe_str($_POST['full_name'] ?? null, 'New Active Patient');
         $phone  = safe_str($_POST['phone'] ?? null, '+254 7' . rand(10000000, 99999999));
         $gender = safe_str($_POST['gender'] ?? null, 'Male');
-        $scheme = safe_str($_POST['payment_scheme'] ?? null, 'Social Health Authority (SHA)');
+        $scheme = safe_str($_POST['payment_scheme'] ?? null, 'SHA');
         $stage  = safe_str($_POST['start_stage'] ?? null, 'Registered');
         $allowedStages = ['Registered', 'Triaged', 'In_Consultation', 'Lab_Pending', 'Pharmacy_Pending', 'Billing_Pending', 'Discharged'];
         if (!in_array($stage, $allowedStages)) { $stage = 'Registered'; }
-        $newId  = count($_SESSION['patients']) + 30;
-        $opd    = 'OPD-2025-' . str_pad($newId, 3, '0', STR_PAD_LEFT);
-
-        array_unshift($_SESSION['patients'], [
-            'patient_id' => $newId, 'opd_number' => $opd, 'full_name' => $pName,
-            'gender' => $gender, 'phone' => $phone, 'payment_scheme' => $scheme, 'current_status' => $stage
-        ]);
-
-        $stageTabMap = [
-            'Registered'       => 'triage',
-            'Triaged'          => 'consultation',
-            'In_Consultation'  => 'laboratory',
-            'Lab_Pending'      => 'pharmacy',
-            'Pharmacy_Pending' => 'billing',
-            'Billing_Pending'  => 'receipt',
-            'Discharged'       => 'receipt',
-        ];
-        $destTab = $stageTabMap[$stage] ?? 'dashboard';
-        header("Location: index.php?tab=" . urlencode($destTab) . "&patient_id={$newId}&msg=lifecycle_patient_added");
+        $newId = ihms_add_patient($pdo, $pName, $gender, $phone, $scheme, $stage);
+        header("Location: index.php?tab=dashboard&patient_id={$newId}&msg=lifecycle_patient_added");
         exit;
     }
 
     // 3. Save Triage Vitals
     if ($action === 'save_triage') {
         $pid = safe_int($_POST['patient_id'] ?? null, 19);
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) { $p['current_status'] = 'Triaged'; break; }
+        $bpSys = safe_int($_POST['bp_systolic'] ?? null, 120);
+        $bpDia = safe_int($_POST['bp_diastolic'] ?? null, 80);
+        $temp  = safe_str($_POST['temperature'] ?? null, '36.8');
+        ihms_update_patient($pdo, $pid, [
+            'current_status' => 'Triaged',
+            'bp_reading'     => "{$bpSys}/{$bpDia} mmHg",
+            'temperature'    => $temp,
+        ]);
+        if (($currentUser['role'] ?? 'admin') === 'admin') {
+            header("Location: index.php?tab=consultation&patient_id={$pid}&msg=vitals_saved");
+        } else {
+            header("Location: index.php?tab=triage&msg=routed_to_doctor");
         }
-        header("Location: index.php?tab=consultation&patient_id={$pid}&msg=vitals_saved");
         exit;
     }
 
@@ -795,38 +1049,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $routeTo = safe_str($_POST['route_to'] ?? 'pharmacy');
         $nextStage = ($routeTo === 'lab') ? 'Lab_Pending' : 'Pharmacy_Pending';
         $destTab = ($routeTo === 'lab') ? 'laboratory' : 'pharmacy';
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) { $p['current_status'] = $nextStage; break; }
+        ihms_update_patient($pdo, $pid, [
+            'current_status' => $nextStage,
+            'diagnosis'      => safe_str($_POST['diagnosis'] ?? null, ''),
+            'prescription'   => safe_str($_POST['prescription'] ?? null, ''),
+        ]);
+        if (($currentUser['role'] ?? 'admin') === 'admin') {
+            header("Location: index.php?tab={$destTab}&patient_id={$pid}&msg=consult_saved");
+        } else {
+            $msgKey = ($routeTo === 'lab') ? 'routed_to_lab' : 'routed_to_pharmacy';
+            header("Location: index.php?tab=consultation&msg={$msgKey}");
         }
-        header("Location: index.php?tab={$destTab}&patient_id={$pid}&msg=consult_saved");
         exit;
     }
 
     // 5. Complete Lab Order
     if ($action === 'complete_lab') {
         $pid = safe_int($_POST['patient_id'] ?? null, 19);
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) { $p['current_status'] = 'Pharmacy_Pending'; break; }
+        ihms_update_patient($pdo, $pid, [
+            'current_status' => 'Pharmacy_Pending',
+            'lab_notes'      => 'mRDT Positive, CBC Normal — QC Verified',
+        ]);
+        if (($currentUser['role'] ?? 'admin') === 'admin') {
+            header("Location: index.php?tab=pharmacy&patient_id={$pid}&msg=lab_completed");
+        } else {
+            header("Location: index.php?tab=laboratory&msg=routed_to_pharmacy");
         }
-        header("Location: index.php?tab=pharmacy&patient_id={$pid}&msg=lab_completed");
         exit;
     }
 
     // 6. Dispense Medication
     if ($action === 'dispense_medication') {
         $pid = safe_int($_POST['patient_id'] ?? null, 19);
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) { $p['current_status'] = 'Billing_Pending'; break; }
+        ihms_update_patient($pdo, $pid, ['current_status' => 'Billing_Pending']);
+        ihms_deduct_pharmacy_stock($pdo, 12);
+        if (($currentUser['role'] ?? 'admin') === 'admin') {
+            header("Location: index.php?tab=billing&patient_id={$pid}&msg=dispensed");
+        } else {
+            header("Location: index.php?tab=pharmacy&msg=routed_to_billing");
         }
-        // Automatically decrement formulary stock units
-        if (!empty($_SESSION['pharmacy_inventory'])) {
-            foreach ($_SESSION['pharmacy_inventory'] as &$med) {
-                if ($med['item_code'] === 'MED-003' || $med['item_code'] === 'MED-002') {
-                    $med['stock_qty'] = max(0, $med['stock_qty'] - 12);
-                }
-            }
-        }
-        header("Location: index.php?tab=billing&patient_id={$pid}&msg=dispensed");
         exit;
     }
 
@@ -834,25 +1095,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'settle_bill') {
         $pid = safe_int($_POST['patient_id'] ?? null, 19);
         $patientName = 'Patient #' . $pid;
-        foreach ($_SESSION['patients'] as &$p) {
-            if ($p['patient_id'] === $pid) {
-                $p['current_status'] = 'Discharged';
-                $patientName = $p['full_name'];
-                break;
-            }
+        foreach ($_SESSION['patients'] as $p) {
+            if ((int)$p['patient_id'] === $pid) { $patientName = $p['full_name']; break; }
         }
+        ihms_update_patient($pdo, $pid, ['current_status' => 'Discharged']);
         $paidTotal = floatval($_SESSION['facility_settings']['consultation_fee'] ?? 500.00) + 2750.00;
-        if (!isset($_SESSION['revenue_ledger'])) {
-            $_SESSION['revenue_ledger'] = [];
-        }
-        $_SESSION['revenue_ledger'][] = [
-            'receipt_no'   => 'REC-' . rand(10000, 99999),
-            'patient_id'   => $pid,
-            'patient_name' => $patientName,
-            'amount'       => $paidTotal,
-            'payment_mode' => 'M-Pesa STK (Settled)',
-            'settled_at'   => date('H:i:s'),
-        ];
+        ihms_add_revenue($pdo, $pid, $patientName, $paidTotal, 'M-Pesa STK (Settled)');
         header("Location: index.php?tab=receipt&patient_id={$pid}&msg=paid");
         exit;
     }
@@ -868,11 +1116,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-// Active Selected Patient
-$activePatientId = safe_int($_GET['patient_id'] ?? null, $_SESSION['patients'][0]['patient_id'] ?? 19);
+// Smart Role-Queue Auto-Selection when no explicit patient_id is in URL
+$tabPreferredStages = [
+    'registration' => ['Registered'],
+    'triage'       => ['Registered', 'Triaged'],
+    'consultation' => ['Triaged', 'In_Consultation'],
+    'laboratory'   => ['Lab_Pending', 'In_Consultation'],
+    'pharmacy'     => ['Pharmacy_Pending'],
+    'billing'      => ['Billing_Pending'],
+    'receipt'      => ['Discharged', 'Billing_Pending'],
+];
+$requestedPid = safe_int($_GET['patient_id'] ?? null, 0);
+if ($requestedPid <= 0 && !empty($_SESSION['patients']) && isset($tabPreferredStages[$activeTab])) {
+    foreach ($tabPreferredStages[$activeTab] as $prefStage) {
+        foreach ($_SESSION['patients'] as $candidate) {
+            if (($candidate['current_status'] ?? '') === $prefStage) {
+                $requestedPid = (int)$candidate['patient_id'];
+                break 2;
+            }
+        }
+    }
+}
+$activePatientId = $requestedPid > 0 ? $requestedPid : (int)($_SESSION['patients'][0]['patient_id'] ?? 19);
 $selectedPatient = $_SESSION['patients'][0] ?? null;
 foreach ($_SESSION['patients'] as $sp) {
-    if ($sp['patient_id'] === $activePatientId) {
+    if ((int)$sp['patient_id'] === $activePatientId) {
         $selectedPatient = $sp;
         break;
     }
@@ -884,6 +1152,7 @@ foreach ($_SESSION['patients'] as $sp) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AfyaSmart IHMS - Integrated Hospital Management System</title>
+  <script>window.__IHMS_LIVE_VERSION = <?= json_encode($ihmsLiveVersion) ?>;</script>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -1091,12 +1360,12 @@ foreach ($_SESSION['patients'] as $sp) {
   <div class="bg-blue-900 text-blue-100 text-[11px] px-5 py-1.5 flex flex-wrap items-center justify-between border-b border-blue-800 no-print">
     <div class="flex items-center gap-2 font-mono">
       <span class="h-2 w-2 rounded-full <?= $isDbConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400' ?>"></span>
+      <span> <?= $isDbConnected ? '' : 'Self-Contained Session Storage Mode' ?></span>
+      <span class="text-blue-300 hidden sm:inline"></span>
       
-      
-     
     </div>
     <div class="font-mono text-[10px] text-blue-300">
-    
+     
     </div>
   </div>
 
@@ -1200,6 +1469,16 @@ foreach ($_SESSION['patients'] as $sp) {
           </a>
         <?php endif; ?>
 
+        <?php if ($currentUser['role'] === 'admin' || in_array('ehr', $allowedForCurrentUser)): ?>
+          <!-- Patient Health Records (EHR) -->
+          <a href="index.php?tab=ehr&patient_id=<?= $activePatientId ?>"
+             class="flex items-center gap-3 px-4 py-3 border-b <?= $isDarkBlue ? 'border-[#1b3b6f]/50' : 'border-[#c6e1f8]/50' ?> transition <?= $activeTab === 'ehr' ? 'bg-[#0260a8] text-white font-bold shadow-xs' : ($isDarkBlue ? 'text-slate-200 hover:bg-[#123158]' : 'text-[#0f3e6f] hover:bg-[#d9ecfa] font-medium') ?>">
+            <span class="w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold <?= $activeTab === 'ehr' ? 'bg-white text-[#0260a8]' : ($isDarkBlue ? 'bg-slate-800 text-sky-300' : 'bg-emerald-100 text-emerald-700') ?>"><i class="fa-solid fa-heart-pulse text-[10px]"></i></span>
+            <i class="fa-solid fa-file-medical text-sm w-4 text-center <?= $activeTab === 'ehr' ? 'text-white' : 'text-emerald-600' ?>"></i>
+            <span class="text-xs">Patient Health Records</span>
+          </a>
+        <?php endif; ?>
+
         <?php if ($currentUser['role'] === 'admin' || in_array('audit', $allowedForCurrentUser)): ?>
           <!-- 9. Audit Logs -->
           <a href="index.php?tab=audit"
@@ -1221,7 +1500,8 @@ foreach ($_SESSION['patients'] as $sp) {
         <?php endif; ?>
       </div>
 
-     
+      
+      
     </aside>
 
     <!-- RIGHT WORKSPACE (Fills all remaining space) -->
@@ -1235,17 +1515,32 @@ foreach ($_SESSION['patients'] as $sp) {
             <span>Active session switched to <strong><?= htmlspecialchars($currentUser['full_name']) ?></strong> (<?= strtoupper(htmlspecialchars($currentUser['role'])) ?> &bull; <?= htmlspecialchars($currentUser['department'] ?? 'Station') ?>).</span>
           </div>
         </div>
+      <?php elseif (isset($_GET['msg']) && in_array($_GET['msg'], ['routed_to_triage', 'routed_to_doctor', 'routed_to_lab', 'routed_to_pharmacy', 'routed_to_billing', 'stage_transitioned', 'lifecycle_patient_added'])): ?>
+        <?php
+          $msgTextMap = [
+            'routed_to_triage'       => 'Patient saved & routed live to the Triage Desk queue.',
+            'routed_to_doctor'       => 'Vitals saved! Patient is now visible in the Doctor Consultation queue.',
+            'routed_to_lab'          => 'Lab order sent! Patient is now visible in the Diagnostic Laboratory queue.',
+            'routed_to_pharmacy'     => 'Prescription / Lab findings synced live to the Pharmacy queue.',
+            'routed_to_billing'      => 'Medications dispensed & stock deducted! Patient is now visible at Billing & POS.',
+            'stage_transitioned'     => 'Patient stage updated in real time across all hospital workstations.',
+            'lifecycle_patient_added'=> 'Patient added and synchronized across all department queues.',
+          ];
+          $bannerMsg = $msgTextMap[$_GET['msg']] ?? 'Department workflow synchronized in real time.';
+        ?>
+        <div class="mb-4 p-3.5 rounded-xl font-medium text-xs flex items-center justify-between <?= $isDarkBlue ? 'bg-emerald-950/80 border-emerald-700 text-emerald-200' : 'bg-emerald-100 text-emerald-900 border border-emerald-300' ?>">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-tower-broadcast text-emerald-600"></i>
+            <span><strong>Live Sync Active:</strong> <?= htmlspecialchars($bannerMsg) ?></span>
+          </div>
+        </div>
       <?php endif; ?>
 
       <?php if (!empty($accessRestrictedNotice) || (isset($_GET['msg']) && in_array($_GET['msg'], ['access_restricted_role_switch', 'role_restricted']))): ?>
         <div class="mb-4 p-3.5 rounded-xl font-medium text-xs flex flex-wrap items-center justify-between gap-2 <?= $isDarkBlue ? 'bg-amber-950/80 border-amber-700 text-amber-200' : 'bg-amber-100 text-amber-900 border border-amber-300' ?>">
           <div class="flex items-center gap-2">
             <i class="fa-solid fa-lock text-amber-600 text-sm shrink-0"></i>
-            <span><strong>Department Workstation Boundary:</strong> As a <strong><?= htmlspecialchars(ucwords(str_replace('_', ' ', $currentUser['role']))) ?></strong>, your authorized workstation is <strong><?= htmlspecialchars($currentUser['department']) ?></strong>. Only the Hospital Administrator has authorization to view and oversee the work of all staff members.</span>
-          </div>
-          <a href="<?= $logoutDest ?>" class="px-3 py-1.5 rounded-lg bg-[#06559d] hover:bg-[#05437d] text-white font-bold text-[11px] whitespace-nowrap transition shadow-2xs">
-            Sign Out &amp; Login as Admin &rarr;
-          </a>
+           
         </div>
       <?php endif; ?>
 
@@ -1279,7 +1574,11 @@ foreach ($_SESSION['patients'] as $sp) {
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="index.php?tab=ehr&patient_id=<?= $activePatientId ?>" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
+              <i class="fa-solid fa-file-medical text-[11px]"></i>
+              <span>Health Record (EHR)</span>
+            </a>
             <a href="index.php?action=transition_stage&patient_id=<?= $activePatientId ?>&to_stage=<?= urlencode($nxt['to']) ?>&return_tab=<?= urlencode($nxt['tab']) ?>" class="px-3.5 py-1.5 rounded-xl bg-[#06559d] hover:bg-[#00407a] text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer">
               <span><?= $nxt['label'] ?></span>
               <i class="fa-solid fa-arrow-right text-[10px]"></i>
@@ -1301,12 +1600,12 @@ foreach ($_SESSION['patients'] as $sp) {
                 </span>
                 <?php if (!empty($_SESSION['facility_settings']['moh_code'])): ?>
                   <span class="text-xs font-mono <?= $isDarkBlue ? 'text-emerald-300 bg-emerald-950/60 border border-emerald-800' : 'text-emerald-700 bg-emerald-50 border border-emerald-200' ?> px-2 py-0.5 rounded font-semibold">
-                  
+                    MOH Code: <?= htmlspecialchars($_SESSION['facility_settings']['moh_code']) ?>
                   </span>
                 <?php endif; ?>
               </div>
               <h2 class="text-xl sm:text-2xl font-bold <?= $isDarkBlue ? 'text-white' : 'text-[#0c477d]' ?> tracking-tight mt-1">
-                Hospital Executive Operations
+                Hospital Executive Operations &amp; All Modules Hub
               </h2>
               <p class="text-xs <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-600' ?>">
                 Centralized administration interface providing immediate oversight and routing across all clinical, diagnostic, and financial modules.
@@ -1316,7 +1615,9 @@ foreach ($_SESSION['patients'] as $sp) {
               <a href="index.php?tab=registration" class="bg-[#0069c8] hover:bg-[#0057a6] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md transition flex items-center gap-2">
                 <i class="fa-solid fa-user-plus"></i><span>Register New Patient</span>
               </a>
-            
+              <a href="index.php?tab=settings" class="<?= $isDarkBlue ? 'bg-[#0c2340] hover:bg-[#123158] text-slate-200 border-[#1b3b6f]' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300' ?> border font-bold px-3 py-2 rounded-xl text-xs transition flex items-center gap-1.5 shadow-2xs">
+                <i class="fa-solid fa-gear"></i><span>Settings</span>
+              </a>
             </div>
           </div>
 
@@ -1331,7 +1632,8 @@ foreach ($_SESSION['patients'] as $sp) {
                   <span class="font-extrabold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?> text-sm"><?= htmlspecialchars($currentUser['full_name']) ?></span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#06559d] text-white uppercase tracking-wider font-mono"><?= htmlspecialchars($currentUser['role']) ?></span>
                   <span class="text-[11px] text-emerald-400 font-bold inline-flex items-center gap-1">
-                  
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Active Session
+                  </span>
                 </div>
                 <p class="text-xs <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?> mt-0.5">
                   Assigned Duty: <strong class="<?= $isDarkBlue ? 'text-slate-200' : 'text-slate-700' ?>"><?= htmlspecialchars($currentUser['department'] ?? 'Hospital Administration') ?></strong>
@@ -1433,13 +1735,13 @@ foreach ($_SESSION['patients'] as $sp) {
                   <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#06559d] text-white uppercase tracking-wider font-mono flex items-center gap-1">
                     <i class="fa-solid fa-arrows-split-up-and-left text-[9px]"></i> Normalized Clinical Workflow Pipeline
                   </span>
-                  
-            </div>
+                  <span class="text-xs text-emerald-600 font-bold font-mono">Real-Time Department Transition</span>
+                </div>
                 <h3 class="text-base sm:text-lg font-bold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?> mt-1">
-                  Active Outpatient Journey Across  Core Hospital Departments
+                  Active Outpatient Journey Across 6 Core Hospital Departments
                 </h3>
                 <p class="text-xs <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?>">
-                
+                  Move patients forward in real time: Registration &rarr; Triage Desk &rarr; Doctor Consult &rarr; Laboratory &rarr; Pharmacy &rarr; Billing &rarr; Discharged.
                 </p>
               </div>
 
@@ -1508,7 +1810,7 @@ foreach ($_SESSION['patients'] as $sp) {
                   <button type="button" onclick="document.getElementById('lifecycleAddModal').classList.add('hidden')" class="px-3 py-1.5 bg-slate-200 text-slate-700 font-bold rounded-lg cursor-pointer">Cancel</button>
                   <button type="submit" class="px-4 py-1.5 bg-[#06559d] hover:bg-[#00407a] text-white font-bold rounded-lg cursor-pointer flex items-center gap-1.5">
                     <i class="fa-solid fa-circle-check"></i>
-                    <span>Admit Patient to Lifecycle &rarr;</span>
+                    <span>Admit Patient to Lifecycle</span>
                   </button>
                 </div>
               </form>
@@ -1647,11 +1949,11 @@ foreach ($_SESSION['patients'] as $sp) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Full Patient Name *</label>
-                <input type="text" name="full_name" required placeholder="e.g. Samuel Mwangi" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                <input type="text" name="full_name" required placeholder="" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Phone Number *</label>
-                <input type="text" name="phone" required placeholder="+254 712 345 678" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
+                <input type="text" name="phone" required placeholder="" class="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none">
               </div>
               <div>
                 <label class="block font-bold text-slate-700 mb-1">Gender *</label>
@@ -1670,7 +1972,7 @@ foreach ($_SESSION['patients'] as $sp) {
               </div>
             </div>
             <button type="submit" class="w-full py-2.5 bg-[#06559d] hover:bg-[#05437d] text-white font-bold rounded-xl text-xs shadow-md transition">
-              Save Patient &amp; Route to Triage Desk &rarr;
+              Save Patient 
             </button>
           </form>
         </div>
@@ -1710,7 +2012,7 @@ foreach ($_SESSION['patients'] as $sp) {
               </div>
             </div>
             <button type="submit" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-md transition">
-              Validate Vitals &amp; Route to Doctor &rarr;
+              Validate Vitals 
             </button>
           </form>
         </div>
@@ -1730,24 +2032,24 @@ foreach ($_SESSION['patients'] as $sp) {
             <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Chief Complaint</label>
-              <input type="text" name="chief_complaint" value="Acute febrile illness, joint pains, headache" class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none">
+              <input type="text" name="chief_complaint" value=" " class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none">
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">Clinical Diagnosis</label>
-              <input type="text" name="diagnosis" value="Clinical Malaria (Suspected) / Acute URI" class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none">
+              <input type="text" name="diagnosis" value=" " class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none">
             </div>
             <div>
               <label class="block font-bold text-slate-700 mb-1">Prescription (Formulary)</label>
-              <textarea name="prescription" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none">Coartem 20/120mg Tabs 1x4 3/7, Paracetamol 500mg 1x3 3/7</textarea>
+              <textarea name="prescription" rows="2" class="w-full px-3 py-2 border border-slate-300 rounded-xl outline-none"></textarea>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
               <button type="submit" name="route_to" value="lab" class="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer">
                 <i class="fa-solid fa-flask"></i>
-                <span>Order STAT Lab &amp; Send to Lab &rarr;</span>
+                <span>Order STAT Lab </span>
               </button>
               <button type="submit" name="route_to" value="pharmacy" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer">
                 <i class="fa-solid fa-pills"></i>
-                <span>Sign Rx &amp; Send to Pharmacy &rarr;</span>
+                <span>Sign Rx </span>
               </button>
             </div>
           </form>
@@ -1772,7 +2074,7 @@ foreach ($_SESSION['patients'] as $sp) {
             <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
             <button type="submit" class="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xl text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer">
               <i class="fa-solid fa-circle-check"></i>
-              <span>Validate Lab Results &amp; Forward to Pharmacy &rarr;</span>
+              <span>Validate Lab Results </span>
             </button>
           </form>
         </div>
@@ -1780,48 +2082,96 @@ foreach ($_SESSION['patients'] as $sp) {
 
       <!-- 6. PHARMACY DISPENSARY -->
       <?php if ($activeTab === 'pharmacy'): ?>
-        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm max-w-3xl mx-auto space-y-4 text-slate-800">
-          <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <i class="fa-solid fa-pills text-amber-600"></i> Pharmacy Dispensary &amp; Stock Verification
-            </h2>
-            <p class="text-xs text-slate-500">Dispense prescription for: <strong><?= htmlspecialchars($selectedPatient['full_name'] ?? 'Samuel Mwangi') ?></strong></p>
-          </div>
-          <form method="POST" action="index.php?tab=pharmacy&patient_id=<?= $activePatientId ?>" class="space-y-4 text-xs">
-            <input type="hidden" name="action" value="dispense_medication">
-            <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
-            <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900">
-              <strong>Prescribed Medication:</strong> Coartem 20/120mg (Qty: 24 tabs) &bull; Paracetamol 500mg (Qty: 20 tabs)
+        <div class="space-y-4 max-w-3xl mx-auto">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-slate-800">
+            <div class="border-b border-slate-100 pb-3">
+              <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-pills text-amber-600"></i> Pharmacy Dispensary &amp; Stock Verification
+              </h2>
+              <p class="text-xs text-slate-500">Dispense prescription for: <strong><?= htmlspecialchars($selectedPatient['full_name'] ?? 'Samuel Mwangi') ?></strong> (<?= htmlspecialchars($selectedPatient['opd_number'] ?? 'OPD') ?>)</p>
             </div>
-            <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-md transition">
-              Confirm Dispense &amp; Route to Billing &rarr;
-            </button>
-          </form>
+            <form method="POST" action="index.php?tab=pharmacy&patient_id=<?= $activePatientId ?>" class="space-y-4 text-xs">
+              <input type="hidden" name="action" value="dispense_medication">
+              <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
+              <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900">
+                <strong>Prescribed Medication:</strong> <?= !empty($selectedPatient['prescription']) ? htmlspecialchars($selectedPatient['prescription']) : 'Coartem 20/120mg (Qty: 24 tabs) &bull; Paracetamol 500mg (Qty: 20 tabs)' ?>
+              </div>
+              <button type="submit" class="w-full py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-xs shadow-md transition">
+                Confirm Dispense
+              </button>
+            </form>
+          </div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 text-slate-800">
+            <h3 class="font-bold text-sm flex items-center gap-2 border-b pb-2">
+              <i class="fa-solid fa-prescription-bottle-medical text-amber-600"></i> Patients Awaiting Pharmacy Dispensary
+            </h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead><tr class="bg-slate-50 border-b text-slate-600"><th class="p-2">OPD #</th><th class="p-2">Patient</th><th class="p-2">Stage</th><th class="p-2 text-right">Action</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  <?php $phFound = false; foreach ($_SESSION['patients'] ?? [] as $phpat): if (($phpat['current_status'] ?? '') === 'Pharmacy_Pending'): $phFound = true; ?>
+                    <tr>
+                      <td class="p-2 font-mono text-[#06559d]"><?= htmlspecialchars($phpat['opd_number']) ?></td>
+                      <td class="p-2 font-bold"><?= htmlspecialchars($phpat['full_name']) ?></td>
+                      <td class="p-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800"><?= htmlspecialchars($phpat['current_status']) ?></span></td>
+                      <td class="p-2 text-right"><a href="index.php?tab=pharmacy&patient_id=<?= $phpat['patient_id'] ?>" class="px-2.5 py-1 bg-amber-600 text-white rounded-lg font-bold text-[11px]">Select &amp; Dispense &rarr;</a></td>
+                    </tr>
+                  <?php endif; endforeach; if (!$phFound): ?>
+                    <tr><td colspan="4" class="p-3 text-center text-slate-400">No patients waiting in Pharmacy queue.</td></tr>
+                  <?php endif; ?>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       <?php endif; ?>
 
       <!-- 7. BILLING & POS -->
       <?php if ($activeTab === 'billing'): ?>
-        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm max-w-3xl mx-auto space-y-4 text-slate-800">
-          <div class="border-b border-slate-100 pb-3">
-            <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
-              <i class="fa-solid fa-receipt text-teal-600"></i> Cashier Billing &amp; Revenue POS
-            </h2>
-            <p class="text-xs text-slate-500">Patient: <strong><?= htmlspecialchars($selectedPatient['full_name'] ?? 'Samuel Mwangi') ?></strong></p>
+        <div class="space-y-4 max-w-3xl mx-auto">
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 text-slate-800">
+            <div class="border-b border-slate-100 pb-3">
+              <h2 class="text-xl font-bold text-slate-900 flex items-center gap-2">
+                <i class="fa-solid fa-receipt text-teal-600"></i> Cashier Billing &amp; Revenue POS
+              </h2>
+              <p class="text-xs text-slate-500">Patient: <strong><?= htmlspecialchars($selectedPatient['full_name'] ?? 'Samuel Mwangi') ?></strong> (<?= htmlspecialchars($selectedPatient['opd_number'] ?? 'OPD') ?>)</p>
+            </div>
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between py-1 border-b"><span>General Consultation Fee</span><span class="font-mono">KES <?= number_format($_SESSION['facility_settings']['consultation_fee'], 2) ?></span></div>
+              <div class="flex justify-between py-1 border-b"><span>Diagnostic Lab Tests (mRDT &amp; CBC)</span><span class="font-mono">KES 1,200.00</span></div>
+              <div class="flex justify-between py-1 border-b"><span>Pharmacy Formulary Medication</span><span class="font-mono">KES 1,550.00</span></div>
+              <div class="flex justify-between py-2 text-base font-black text-slate-900"><span>Total Due:</span><span class="font-mono text-emerald-700">KES <?= number_format($_SESSION['facility_settings']['consultation_fee'] + 2750, 2) ?></span></div>
+            </div>
+            <form method="POST" action="index.php?tab=billing&patient_id=<?= $activePatientId ?>" class="space-y-3">
+              <input type="hidden" name="action" value="settle_bill">
+              <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
+              <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs shadow-md transition">
+                 M-Pesa / Cash Payment
+              </button>
+            </form>
           </div>
-          <div class="space-y-2 text-xs">
-            <div class="flex justify-between py-1 border-b"><span>General Consultation Fee</span><span class="font-mono">KES <?= number_format($_SESSION['facility_settings']['consultation_fee'], 2) ?></span></div>
-            <div class="flex justify-between py-1 border-b"><span>Diagnostic Lab Tests (mRDT &amp; CBC)</span><span class="font-mono">KES 1,200.00</span></div>
-            <div class="flex justify-between py-1 border-b"><span>Pharmacy Formulary Medication</span><span class="font-mono">KES 1,550.00</span></div>
-            <div class="flex justify-between py-2 text-base font-black text-slate-900"><span>Total Due:</span><span class="font-mono text-emerald-700">KES <?= number_format($_SESSION['facility_settings']['consultation_fee'] + 2750, 2) ?></span></div>
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3 text-slate-800">
+            <h3 class="font-bold text-sm flex items-center gap-2 border-b pb-2">
+              <i class="fa-solid fa-file-invoice-dollar text-teal-600"></i> Patients Awaiting Billing Settlement
+            </h3>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead><tr class="bg-slate-50 border-b text-slate-600"><th class="p-2">OPD #</th><th class="p-2">Patient</th><th class="p-2">Stage</th><th class="p-2 text-right">Action</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                  <?php $blFound = false; foreach ($_SESSION['patients'] ?? [] as $bp): if (($bp['current_status'] ?? '') === 'Billing_Pending'): $blFound = true; ?>
+                    <tr>
+                      <td class="p-2 font-mono text-[#06559d]"><?= htmlspecialchars($bp['opd_number']) ?></td>
+                      <td class="p-2 font-bold"><?= htmlspecialchars($bp['full_name']) ?></td>
+                      <td class="p-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-800"><?= htmlspecialchars($bp['current_status']) ?></span></td>
+                      <td class="p-2 text-right"><a href="index.php?tab=billing&patient_id=<?= $bp['patient_id'] ?>" class="px-2.5 py-1 bg-teal-600 text-white rounded-lg font-bold text-[11px]">Collect Payment &rarr;</a></td>
+                    </tr>
+                  <?php endif; endforeach; if (!$blFound): ?>
+                    <tr><td colspan="4" class="p-3 text-center text-slate-400">No pending bills waiting.</td></tr>
+                  <?php endif; ?>
+                </tbody>
+              </table>
+            </div>
           </div>
-          <form method="POST" action="index.php?tab=billing&patient_id=<?= $activePatientId ?>" class="space-y-3">
-            <input type="hidden" name="action" value="settle_bill">
-            <input type="hidden" name="patient_id" value="<?= $activePatientId ?>">
-            <button type="submit" class="w-full py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-xs shadow-md transition">
-              Process M-Pesa / Cash Payment &amp; Issue Receipt &rarr;
-            </button>
-          </form>
         </div>
       <?php endif; ?>
 
@@ -1847,20 +2197,336 @@ foreach ($_SESSION['patients'] as $sp) {
           </div>
           <div class="text-center pt-1 text-[10px] text-slate-400">
             <p class="font-bold text-emerald-700">&check; PAID &amp; CLEARED</p>
-            <p>AfyaSmart IHMS &bull; Zetech University &bull; Sam Junior Matumbayi</p>
+            <p>AfyaSmart IHMS </p>
           </div>
           <div class="no-print pt-3 flex flex-wrap gap-2">
             <button type="button" onclick="printReceipt()" class="flex-1 min-w-[130px] py-2.5 bg-[#06559d] hover:bg-[#05437d] text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
               <i class="fa-solid fa-print"></i>
               <span>Print Receipt</span>
             </button>
-            <a href="receipt_print.php?patient_id=<?= $activePatientId ?>" target="_blank" class="py-2.5 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer" title="Open in separate printable window (Bypasses browser iframe restrictions)">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i>
-              <span>Clean Print Tab</span>
-            </a>
+            <?php if (file_exists(__DIR__ . '/receipt_print.php')): ?>
+              <a href="receipt_print.php?patient_id=<?= $activePatientId ?>" target="_blank" class="py-2.5 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer" title="Open in separate printable window (Bypasses browser iframe restrictions)">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                <span>Clean Print Tab</span>
+              </a>
+            <?php else: ?>
+              <button type="button" onclick="printInNewWindow()" class="py-2.5 px-3.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow-sm transition flex items-center gap-1.5 cursor-pointer" title="Open in separate printable window">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                <span>Clean Print Tab</span>
+              </button>
+            <?php endif; ?>
             <a href="index.php?tab=dashboard" class="py-2.5 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition flex items-center justify-center">
               Dashboard
             </a>
+          </div>
+        </div>
+      <?php endif; ?>
+
+      <!-- PATIENT HEALTH RECORDS (LONGITUDINAL EHR) -->
+      <?php if ($activeTab === 'ehr'): ?>
+        <?php
+          $ehrSearch = trim((string)($_GET['q'] ?? ''));
+          $allEhrPatients = $_SESSION['patients'] ?? [];
+          $filteredEhrPatients = [];
+          foreach ($allEhrPatients as $pt) {
+              if ($ehrSearch === '') {
+                  $filteredEhrPatients[] = $pt;
+                  continue;
+              }
+              $haystack = strtolower(($pt['full_name'] ?? '') . ' ' . ($pt['opd_number'] ?? '') . ' ' . ($pt['phone'] ?? '') . ' ' . ($pt['current_status'] ?? ''));
+              if (strpos($haystack, strtolower($ehrSearch)) !== false) {
+                  $filteredEhrPatients[] = $pt;
+              }
+          }
+          $ehrPatient = $selectedPatient ?? ($allEhrPatients[0] ?? null);
+          $ehrPid = (int)($ehrPatient['patient_id'] ?? 0);
+          $patientInvoices = [];
+          foreach (($_SESSION['revenue_ledger'] ?? []) as $rev) {
+              if ((int)($rev['patient_id'] ?? 0) === $ehrPid) {
+                  $patientInvoices[] = $rev;
+              }
+          }
+          $statusStageOrder = [
+              'Registered'       => 1,
+              'Triaged'          => 2,
+              'In_Consultation'  => 3,
+              'Lab_Pending'      => 4,
+              'Pharmacy_Pending' => 5,
+              'Billing_Pending'  => 6,
+              'Discharged'       => 7,
+          ];
+          $curOrder = $statusStageOrder[$ehrPatient['current_status'] ?? 'Registered'] ?? 1;
+        ?>
+        <div class="space-y-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b <?= $isDarkBlue ? 'border-[#1b3b6f]' : 'border-slate-200' ?>">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 class="text-xl font-extrabold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?> tracking-tight flex items-center gap-2">
+                  <i class="fa-solid fa-file-medical text-emerald-500"></i>
+                  <span>Patient Health Records (EHR)</span>
+                </h2>
+                <span class="text-xs px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  Complete Medical History
+                </span>
+              </div>
+              <p class="text-xs <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?> mt-1">
+                Live longitudinal timeline of registration biodata, triage vitals, doctor diagnosis, laboratory findings, pharmacy dispensations, and billing receipts.
+              </p>
+            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-blue-50 text-[#06559d] border border-blue-200 text-xs font-bold font-mono shrink-0">
+              <?= count($allEhrPatients) ?> Total Records Synced
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+            <div class="<?= $isDarkBlue ? 'bg-[#0c2340] border-[#1b3b6f] text-slate-200' : 'bg-white border-slate-200 text-slate-800' ?> rounded-2xl border p-4 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-xs font-black uppercase tracking-wider <?= $isDarkBlue ? 'text-sky-300' : 'text-slate-700' ?>">
+                  Select Patient Record
+                </h3>
+                <span class="text-[10px] font-mono <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?>">
+                  <?= count($filteredEhrPatients) ?> shown
+                </span>
+              </div>
+
+              <form method="GET" action="index.php" class="flex gap-1.5">
+                <input type="hidden" name="tab" value="ehr">
+                <input type="hidden" name="patient_id" value="<?= $ehrPid ?>">
+                <div class="relative flex-1">
+                  <i class="fa-solid fa-magnifying-glass text-[11px] text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+                  <input type="text" name="q" value="<?= htmlspecialchars($ehrSearch) ?>" placeholder="Search name or OPD..." class="w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs outline-none <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f] text-white' : 'bg-slate-50 border-slate-200 text-slate-900' ?>">
+                </div>
+                <?php if ($ehrSearch !== ''): ?>
+                  <a href="index.php?tab=ehr&patient_id=<?= $ehrPid ?>" class="px-2.5 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300">Clear</a>
+                <?php endif; ?>
+              </form>
+
+              <div class="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+                <?php if (empty($filteredEhrPatients)): ?>
+                  <div class="p-4 text-center text-xs text-slate-400 border border-dashed rounded-xl border-slate-300">
+                    No matching patient found for "<?= htmlspecialchars($ehrSearch) ?>".
+                  </div>
+                <?php else: ?>
+                  <?php foreach ($filteredEhrPatients as $pt): ?>
+                    <?php
+                      $isSel = ((int)$pt['patient_id'] === $ehrPid);
+                      $st = $pt['current_status'] ?? 'Registered';
+                    ?>
+                    <a href="index.php?tab=ehr&patient_id=<?= (int)$pt['patient_id'] ?><?= $ehrSearch !== '' ? '&q=' . urlencode($ehrSearch) : '' ?>"
+                       class="block p-3 rounded-xl border text-xs transition <?= $isSel ? 'border-emerald-500 bg-emerald-50/90 text-slate-900 shadow-xs' : ($isDarkBlue ? 'border-[#1b3b6f] hover:bg-[#123158] text-slate-200' : 'border-slate-200 hover:bg-slate-50 text-slate-800') ?>">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold truncate"><?= htmlspecialchars($pt['full_name']) ?></span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full font-bold <?= $st === 'Discharged' ? 'bg-slate-200 text-slate-700' : 'bg-blue-100 text-blue-800' ?> shrink-0">
+                          <?= htmlspecialchars(str_replace('_', ' ', $st)) ?>
+                        </span>
+                      </div>
+                      <div class="text-[11px] font-mono mt-1 flex items-center justify-between <?= $isSel ? 'text-emerald-800' : ($isDarkBlue ? 'text-slate-400' : 'text-slate-500') ?>">
+                        <span><?= htmlspecialchars($pt['opd_number']) ?></span>
+                        <span><?= htmlspecialchars($pt['gender']) ?></span>
+                      </div>
+                    </a>
+                  <?php endforeach; ?>
+                <?php endif; ?>
+              </div>
+            </div>
+
+            <div class="lg:col-span-3 space-y-5">
+              <?php if ($ehrPatient): ?>
+                <div class="<?= $isDarkBlue ? 'bg-[#0c2340] border-[#1b3b6f] text-slate-100' : 'bg-white border-slate-200 text-slate-800' ?> rounded-2xl border p-6 shadow-sm space-y-4">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b <?= $isDarkBlue ? 'border-[#1b3b6f]' : 'border-slate-100' ?>">
+                    <div class="flex items-center gap-3.5">
+                      <div class="h-12 w-12 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center font-black text-lg shadow-sm shrink-0">
+                        <?= htmlspecialchars(strtoupper(substr($ehrPatient['full_name'] ?? 'PT', 0, 2))) ?>
+                      </div>
+                      <div>
+                        <h3 class="text-lg font-extrabold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?>">
+                          <?= htmlspecialchars($ehrPatient['full_name']) ?>
+                        </h3>
+                        <div class="text-xs flex flex-wrap items-center gap-2 mt-0.5 <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-500' ?>">
+                          <span class="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            <?= htmlspecialchars($ehrPatient['opd_number']) ?>
+                          </span>
+                          <span>&bull;</span>
+                          <span><?= htmlspecialchars($ehrPatient['gender'] ?? 'Male') ?></span>
+                          <span>&bull;</span>
+                          <span><?= htmlspecialchars($ehrPatient['phone'] ?? '+254 700 000 000') ?></span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-[#06559d]">
+                        Stage: <?= htmlspecialchars(str_replace('_', ' ', $ehrPatient['current_status'] ?? 'Registered')) ?>
+                      </span>
+                      <?php if ($currentUser['role'] === 'admin' || in_array('receipt', $allowedForCurrentUser)): ?>
+                        <a href="index.php?tab=receipt&patient_id=<?= $ehrPid ?>" class="px-3.5 py-1.5 rounded-xl bg-[#06559d] hover:bg-[#05437d] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs">
+                          <i class="fa-solid fa-receipt"></i>
+                          <span>Official Receipt</span>
+                        </a>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="<?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200/80' ?> p-3 rounded-xl border">
+                      <span class="text-[10px] font-bold uppercase text-slate-400 block">OPD Number</span>
+                      <strong class="font-mono text-emerald-600"><?= htmlspecialchars($ehrPatient['opd_number']) ?></strong>
+                    </div>
+                    <div class="<?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200/80' ?> p-3 rounded-xl border">
+                      <span class="text-[10px] font-bold uppercase text-slate-400 block">Blood Pressure</span>
+                      <strong><?= htmlspecialchars(!empty($ehrPatient['bp_reading']) ? $ehrPatient['bp_reading'] : 'Pending Triage') ?></strong>
+                    </div>
+                    <div class="<?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200/80' ?> p-3 rounded-xl border">
+                      <span class="text-[10px] font-bold uppercase text-slate-400 block">Temperature</span>
+                      <strong><?= htmlspecialchars(!empty($ehrPatient['temperature']) ? $ehrPatient['temperature'] . ' °C' : 'Pending Triage') ?></strong>
+                    </div>
+                    <div class="<?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200/80' ?> p-3 rounded-xl border">
+                      <span class="text-[10px] font-bold uppercase text-slate-400 block">Payment Scheme</span>
+                      <strong><?= htmlspecialchars($ehrPatient['payment_scheme'] ?? 'Cash') ?></strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="<?= $isDarkBlue ? 'bg-[#0c2340] border-[#1b3b6f] text-slate-100' : 'bg-white border-slate-200 text-slate-800' ?> rounded-2xl border p-6 shadow-sm space-y-5">
+                  <div class="flex items-center justify-between border-b <?= $isDarkBlue ? 'border-[#1b3b6f]' : 'border-slate-100' ?> pb-3">
+                    <h4 class="text-sm font-extrabold flex items-center gap-2">
+                      <i class="fa-solid fa-clock-rotate-left text-emerald-500"></i>
+                      <span>Clinical Encounters &amp; Treatment Timeline</span>
+                    </h4>
+                    <span class="text-[11px] font-mono text-emerald-600 font-bold">MySQL Real-Time Chart</span>
+                  </div>
+
+                  <div class="space-y-4 text-xs">
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> flex items-start justify-between gap-3">
+                      <div>
+                        <div class="font-bold text-blue-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-user-check"></i>
+                          <span>Reception &amp; Registration Intake</span>
+                        </div>
+                        <p class="mt-1 <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-600' ?>">
+                          Registered under <strong><?= htmlspecialchars($ehrPatient['payment_scheme'] ?? 'Cash') ?></strong> scheme &bull; OPD Chart ID <span class="font-mono font-bold"><?= htmlspecialchars($ehrPatient['opd_number']) ?></span>.
+                        </p>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 shrink-0">Completed</span>
+                    </div>
+
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> flex items-start justify-between gap-3">
+                      <div>
+                        <div class="font-bold text-rose-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-heart-pulse"></i>
+                          <span>Triage Nursing &amp; Bio-Signals</span>
+                        </div>
+                        <div class="mt-1.5 flex flex-wrap gap-4">
+                          <span>BP Reading: <strong><?= htmlspecialchars(!empty($ehrPatient['bp_reading']) ? $ehrPatient['bp_reading'] : 'Not yet recorded') ?></strong></span>
+                          <span>Temperature: <strong><?= htmlspecialchars(!empty($ehrPatient['temperature']) ? $ehrPatient['temperature'] . ' °C' : 'Not yet recorded') ?></strong></span>
+                        </div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?= $curOrder >= 2 || !empty($ehrPatient['bp_reading']) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?> shrink-0">
+                        <?= $curOrder >= 2 || !empty($ehrPatient['bp_reading']) ? 'Recorded' : 'Awaiting Triage' ?>
+                      </span>
+                    </div>
+
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> flex items-start justify-between gap-3">
+                      <div class="space-y-1.5 flex-1">
+                        <div class="font-bold text-indigo-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-user-doctor"></i>
+                          <span>Doctor Consultation &amp; Diagnosis</span>
+                        </div>
+                        <div>
+                          <span class="text-[10px] uppercase font-bold text-slate-400 block">Clinical Diagnosis</span>
+                          <p class="font-semibold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?>">
+                            <?= htmlspecialchars(!empty($ehrPatient['diagnosis']) ? $ehrPatient['diagnosis'] : 'Pending Medical Officer review') ?>
+                          </p>
+                        </div>
+                        <div>
+                          <span class="text-[10px] uppercase font-bold text-slate-400 block">Treatment Plan / Prescription</span>
+                          <p class="<?= $isDarkBlue ? 'text-slate-300' : 'text-slate-700' ?>">
+                            <?= htmlspecialchars(!empty($ehrPatient['prescription']) ? $ehrPatient['prescription'] : 'No active prescription recorded yet') ?>
+                          </p>
+                        </div>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?= !empty($ehrPatient['diagnosis']) || $curOrder >= 4 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?> shrink-0">
+                        <?= !empty($ehrPatient['diagnosis']) || $curOrder >= 4 ? 'Consulted' : 'Pending Doctor' ?>
+                      </span>
+                    </div>
+
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> flex items-start justify-between gap-3">
+                      <div>
+                        <div class="font-bold text-purple-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-flask-vial"></i>
+                          <span>Diagnostic Pathology Laboratory</span>
+                        </div>
+                        <p class="mt-1 <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-700' ?>">
+                          <?= htmlspecialchars(!empty($ehrPatient['lab_notes']) ? $ehrPatient['lab_notes'] : ($curOrder === 4 ? 'Sample queued in Laboratory for analysis' : 'No pathology specimen flagged')) ?>
+                        </p>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?= !empty($ehrPatient['lab_notes']) ? 'bg-emerald-100 text-emerald-800' : ($curOrder === 4 ? 'bg-purple-100 text-purple-800' : 'bg-slate-200 text-slate-700') ?> shrink-0">
+                        <?= !empty($ehrPatient['lab_notes']) ? 'Verified' : ($curOrder === 4 ? 'In Lab Queue' : 'N/A / Pending') ?>
+                      </span>
+                    </div>
+
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> flex items-start justify-between gap-3">
+                      <div>
+                        <div class="font-bold text-amber-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-capsules"></i>
+                          <span>Pharmacy Dispensary &amp; Medications</span>
+                        </div>
+                        <p class="mt-1 <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-700' ?>">
+                          Prescription: <strong><?= htmlspecialchars(!empty($ehrPatient['prescription']) ? $ehrPatient['prescription'] : 'Awaiting clinician order') ?></strong>
+                        </p>
+                      </div>
+                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?= $curOrder >= 6 ? 'bg-emerald-100 text-emerald-800' : ($curOrder === 5 ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700') ?> shrink-0">
+                        <?= $curOrder >= 6 ? 'Dispensed' : ($curOrder === 5 ? 'Ready at Pharmacy' : 'Pending') ?>
+                      </span>
+                    </div>
+
+                    <div class="p-4 rounded-xl border <?= $isDarkBlue ? 'bg-[#07162c] border-[#1b3b6f]' : 'bg-slate-50 border-slate-200' ?> space-y-2">
+                      <div class="flex items-center justify-between">
+                        <div class="font-bold text-teal-600 flex items-center gap-1.5">
+                          <i class="fa-solid fa-file-invoice-dollar"></i>
+                          <span>Billing Settlement &amp; Receipts</span>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold <?= $curOrder >= 7 || !empty($patientInvoices) ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' ?>">
+                          <?= $curOrder >= 7 || !empty($patientInvoices) ? 'Settled & Discharged' : ($curOrder === 6 ? 'At Cashier Desk' : 'Pending Settlement') ?>
+                        </span>
+                      </div>
+                      <?php if (!empty($patientInvoices)): ?>
+                        <div class="overflow-x-auto pt-1">
+                          <table class="w-full text-left border-collapse text-[11px]">
+                            <thead>
+                              <tr class="border-b <?= $isDarkBlue ? 'border-[#1b3b6f] text-slate-400' : 'border-slate-200 text-slate-500' ?>">
+                                <th class="py-1.5 pr-3">Receipt #</th>
+                                <th class="py-1.5 pr-3">Payment Mode</th>
+                                <th class="py-1.5 pr-3">Amount (KES)</th>
+                                <th class="py-1.5">Settled At</th>
+                              </tr>
+                            </thead>
+                            <tbody class="divide-y <?= $isDarkBlue ? 'divide-[#1b3b6f]' : 'divide-slate-200' ?> font-mono">
+                              <?php foreach ($patientInvoices as $inv): ?>
+                                <tr>
+                                  <td class="py-1.5 pr-3 font-bold text-emerald-600"><?= htmlspecialchars($inv['receipt_no'] ?? 'REC-000') ?></td>
+                                  <td class="py-1.5 pr-3"><?= htmlspecialchars($inv['payment_mode'] ?? 'Cash') ?></td>
+                                  <td class="py-1.5 pr-3 font-bold">KES <?= number_format((float)($inv['amount'] ?? 0), 2) ?></td>
+                                  <td class="py-1.5"><?= htmlspecialchars($inv['settled_at'] ?? '--') ?></td>
+                                </tr>
+                              <?php endforeach; ?>
+                            </tbody>
+                          </table>
+                        </div>
+                      <?php else: ?>
+                        <p class="text-[11px] <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?>">
+                          No settled POS receipts posted yet for this visit.
+                        </p>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                </div>
+              <?php else: ?>
+                <div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-slate-400 text-xs">
+                  Select a patient from the directory to view their complete Patient Health Record.
+                </div>
+              <?php endif; ?>
+            </div>
           </div>
         </div>
       <?php endif; ?>
@@ -1954,7 +2620,7 @@ foreach ($_SESSION['patients'] as $sp) {
                   <p class="text-xs text-slate-500">Each staff member has their designated role. Only Admin can view all member roles.</p>
                 </div>
                 <span class="text-[10px] bg-purple-100 text-purple-900 font-bold px-2 py-0.5 rounded-full">
-                  6 Registered Members
+                  Registered Members
                 </span>
               </div>
 
@@ -2021,10 +2687,7 @@ foreach ($_SESSION['patients'] as $sp) {
             </div>
 
             <!-- Access Restriction Notice -->
-            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
-              <i class="fa-solid fa-lock text-amber-600 shrink-0 text-sm"></i>
-              <span><strong>Access Restricted:</strong> Only the Hospital Administrator is authorized to view every staff member's role or edit system configurations. You are authorized to access your designated departmental workstation.</span>
-            </div>
+           
 
             <!-- Individual Staff Card -->
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3 text-xs">
@@ -2069,7 +2732,7 @@ foreach ($_SESSION['patients'] as $sp) {
 
   <!-- FOOTER -->
   <footer class="bg-slate-900 text-slate-400 py-3 px-5 text-center text-xs border-t border-slate-800 no-print mt-auto">
-    <span>AfyaSmart IHMS v2.4 &bull; Your Health, Our Priority &bull; Zetech University &bull; Sam Junior Matumbayi (DSE-02-0171/2025)</span>
+    <span>AfyaSmart &bull; Your Health, Our Priority </span>
   </footer>
 
   <!-- MEDICAL PRINT ENGINE & CLIENT SCRIPTS -->
@@ -2207,6 +2870,50 @@ foreach ($_SESSION['patients'] as $sp) {
         win.print();
       }, 300);
     }
+
+    // Real-Time Cross-Department Live Queue Sync (Polls every 3s without interrupting active typing)
+    (function() {
+      var initialVersion = window.__IHMS_LIVE_VERSION;
+      if (!initialVersion) return;
+      var bannerShown = false;
+
+      function isUserTyping() {
+        var el = document.activeElement;
+        if (!el) return false;
+        var tag = (el.tagName || '').toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      }
+
+      function showSyncBanner() {
+        if (bannerShown) return;
+        bannerShown = true;
+        var bar = document.createElement('div');
+        bar.className = 'no-print fixed bottom-4 right-4 z-50 bg-emerald-700 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold flex items-center gap-3 cursor-pointer border border-emerald-400';
+        bar.innerHTML = '<i class="fa-solid fa-arrows-rotate fa-spin"></i><span>New patient update from another workstation — Click to refresh</span>';
+        bar.onclick = function() { window.location.reload(); };
+        document.body.appendChild(bar);
+      }
+
+      setInterval(function() {
+        if (document.hidden) return;
+        var sep = window.location.search ? '&' : '?';
+        fetch(window.location.pathname + window.location.search + sep + 'ajax_sync=1', {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        })
+          .then(function(r) { return r.ok ? r.json() : null; })
+          .then(function(data) {
+            if (!data || !data.version || data.version === initialVersion) return;
+            if (!isUserTyping()) {
+              window.location.reload();
+            } else {
+              initialVersion = data.version;
+              showSyncBanner();
+            }
+          })
+          .catch(function() {});
+      }, 3000);
+    })();
   </script>
 
 </body>

@@ -276,8 +276,8 @@ $issueDate = date('d M Y - H:i:s');
     <div class="status-stamp">
       <div class="stamp-text font-mono">&check; PAID &amp; CLEARED</div>
       <div class="footer-note">
-        AfyaSmart Integrated Hospital Management System (IHMS)<br>
-        Zetech University &bull; Sam Junior Matumbayi (DSE-02-0171/2025)<br>
+        AfyaSmart Integrated Hospital Management System <br>
+        
         <em>Valid Official Computer Generated Tax Invoice &amp; Clearance Slip</em>
       </div>
     </div>
