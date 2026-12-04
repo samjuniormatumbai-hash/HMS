@@ -1,42 +1,71 @@
+
 <?php
 
+class Database
+{
+    private static ?PDO $instance = null;
 
-if (file_exists(__DIR__ . '/db_connect.php')) {
-    require_once __DIR__ . '/db_connect.php';
-} elseif (file_exists(__DIR__ . '/config/db_connect.php')) {
-    require_once __DIR__ . '/config/db_connect.php';
-} elseif (file_exists(__DIR__ . '/config/db.php')) {
-    require_once __DIR__ . '/config/db.php';
+    public static function getConnection(): PDO
+    {
+        if (self::$instance instanceof PDO) {
+            return self::$instance;
+        }
+
+        // Detect hosting environment
+        $server = strtolower($_SERVER['HTTP_HOST'] ?? '');
+
+        $isLocal = (
+            $server === 'localhost' ||
+            str_starts_with($server, 'localhost:') ||
+            str_starts_with($server, '127.0.0.1')
+        );
+
+        if ($isLocal) {
+            // XAMPP DATABASE SETTINGS
+            $host = '127.0.0.1';
+            $dbname = 'ihms_db';
+            $username = 'root';
+            $password = '';
+        } else {
+            // INFINITYFREE DATABASE SETTINGS
+            $host = 'sql101.infinityfree.com';
+            $dbname = 'if0_43491034_ihms_db';
+            $username = 'if0_43491034';
+            $password = 'CTgTfltxprF5mGg';
+        }
+
+        try {
+            $dsn = "mysql:host={$host};dbname={$dbname};charset=utf8mb4";
+
+            self::$instance = new PDO(
+                $dsn,
+                $username,
+                $password,
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                    PDO::ATTR_TIMEOUT => 10
+                ]
+            );
+
+            return self::$instance;
+
+        } catch (PDOException $e) {
+            error_log(
+                'AfyaSmart Database Error: ' . $e->getMessage()
+            );
+
+            throw new RuntimeException(
+                'Unable to connect to the database. Please check the database configuration.'
+            );
+        }
+    }
 }
 
-if (!isset($pdo) || !($pdo instanceof PDO)) {
+// Maintain compatibility with existing files using $pdo
+try {
+    $pdo = Database::getConnection();
+} catch (Throwable $e) {
     $pdo = null;
-    if (class_exists('Database')) {
-        try {
-            $pdo = Database::getConnection();
-        } catch (\Throwable $e) {
-            $pdo = null;
-        }
-    }
-    if (!$pdo) {
-        foreach ([3306, 3307, 3308] as $port) {
-            try {
-                $pdo = new PDO(
-                    "mysql:host=127.0.0.1;port={$port};charset=utf8mb4",
-                    'root',
-                    '',
-                    [
-                        PDO::ATTR_ERRMODE => PDO::ERRMODE_SILENT,
-                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                        PDO::ATTR_TIMEOUT => 2,
-                    ]
-                );
-                $pdo->exec("CREATE DATABASE IF NOT EXISTS `ihms_db` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
-                $pdo->exec("USE `ihms_db`");
-                break;
-            } catch (\Throwable $e) {
-                $pdo = null;
-            }
-        }
-    }
 }

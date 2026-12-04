@@ -1,26 +1,5 @@
 <?php
-/**
- * =====================================================================
- * AFYASMART INTEGRATED HOSPITAL MANAGEMENT SYSTEM (IHMS) - MASTER FILE
- * File: index.php (Complete All-in-One Chapter 1 & Chapter 2 Suite)
- * Author: Sam Junior Matumbayi (Reg: DSE-02-0171/2025)
- * Institution: Zetech University - Department of Computer Science
- * Project: Diploma in Software Engineering Capstone
- * Tagline: Your Health, Our Priority
- * 
- * CORE CHAPTER 1 MODULES INCLUDED (Permanent Left Sidebar 1 to 10):
- * 1.  Hospital Executive Dashboard (Command Centre & All Modules Hub)
- * 2.  Patient Intake & Registration (Demographic & OPD Capture)
- * 3.  Triage Desk & Bio-signals Acuity Assessment (Red/Yellow/Green)
- * 4.  Clinical Doctor Consultation & Prescription Workstation
- * 5.  Diagnostic Pathology Laboratory Tests (mRDT & CBC)
- * 6.  Pharmacy Dispensary & Formulary Stock Tracking
- * 7.  Cashier Billing Desk & M-Pesa / Cash POS Invoicing
- * 8.  Official Medical Receipt (80mm POS Thermal & A4 Invoice)
- * 9.  Security Audit Trail Activity Logs
- * 10. System Settings & Staff Accounts Manager
- * =====================================================================
- */
+
 ob_start();
 session_start();
 date_default_timezone_set('Africa/Nairobi');
@@ -600,23 +579,12 @@ if ($activeTab === 'login') {
   <div class="mb-5 text-center">
     <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-100/80 border border-blue-200/80 text-[#0c477d] text-xs font-bold tracking-tight shadow-xs">
       <span class="w-2 h-2 rounded-full bg-[#0260a8] animate-pulse"></span>
-      <span>AfyaSmart IHMS v2.4 &bull; Clinical Outpatient Portal</span>
+      <span>AfyaSmart IHMS  &bull; Clinical Outpatient Portal</span>
     </div>
   </div>
 
   <div class="w-full max-w-[480px] bg-white rounded-2xl shadow-xl shadow-blue-900/5 border border-[#d9e6f2] p-8 sm:p-10 transition-all duration-200">
-    <!-- Auth Tabs: Sign In | Create Account | Forgot Password -->
-    <div class="grid grid-cols-3 gap-1 p-1 bg-[#f0f7fd] border border-[#d9e6f2] rounded-xl mb-6 text-xs font-bold">
-      <a href="index.php?tab=login" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'login' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
-        Sign In
-      </a>
-      <a href="index.php?tab=login&mode=register" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'register' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
-        Create Account
-      </a>
-      <a href="index.php?tab=login&mode=forgot" class="py-2 px-2 rounded-lg text-center transition <?= $authMode === 'forgot' ? 'bg-[#0260a8] text-white shadow-xs' : 'text-[#526b88] hover:text-[#0c477d]' ?>">
-        Forgot Password
-      </a>
-    </div>
+   
 
     <?php if ($authMode === 'login'): ?>
       <div class="mb-6">
@@ -675,7 +643,7 @@ if ($activeTab === 'login') {
 
         <button type="submit" class="w-full py-3.5 px-4 bg-[#0260a8] hover:bg-[#024f8c] active:bg-[#013e6f] text-white font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 text-base cursor-pointer">
           <span>Sign In</span>
-          <span class="text-lg leading-none">&rarr;</span>
+         
         </button>
 
         <div class="flex items-center justify-between text-xs sm:text-sm text-[#526b88] pt-2">
@@ -692,7 +660,7 @@ if ($activeTab === 'login') {
           Create Staff Account
         </h2>
         <p class="text-[13px] text-[#526b88] mt-1.5 leading-relaxed font-normal">
-          Register your hospital profile (Admin or Clinical Staff) for role-based dashboard access.
+          Register your hospital profile for role-based dashboard access.
         </p>
       </div>
 
@@ -707,12 +675,12 @@ if ($activeTab === 'login') {
         <input type="hidden" name="action" value="register">
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-          <input type="text" name="full_name" required placeholder="Full Name (e.g. Sam Junior)" value="<?= htmlspecialchars($_POST['full_name'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+          <input type="text" name="full_name" required placeholder="Full Name" value="<?= htmlspecialchars($_POST['full_name'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-            <input type="text" name="username" required placeholder="Username (e.g. admin)" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+            <input type="text" name="username" required placeholder="Username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
           </div>
           <div class="border border-[#c8dcee] rounded-xl bg-white px-2 py-2">
             <select name="role" onchange="syncDeptIdx(this.value)" class="w-full text-xs font-semibold bg-white outline-none">
@@ -727,7 +695,7 @@ if ($activeTab === 'login') {
         </div>
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-          <input type="text" name="department" id="regDeptIdx" placeholder="Department" value="Hospital Administration" class="w-full text-xs font-medium outline-none">
+          <input type="text" name="department" id="regDeptIdx" placeholder="Department" value="" class="w-full text-xs font-medium outline-none">
         </div>
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
@@ -735,7 +703,7 @@ if ($activeTab === 'login') {
         </div>
 
         <button type="submit" class="w-full py-3 px-4 bg-[#0260a8] hover:bg-[#024f8c] text-white font-bold rounded-xl shadow-md text-sm transition cursor-pointer">
-          Create Profile &amp; Sign In &rarr;
+          Create Profile &amp; Sign In 
         </button>
 
         <div class="text-center text-xs text-[#526b88] pt-1">
@@ -778,7 +746,7 @@ if ($activeTab === 'login') {
         <input type="hidden" name="action" value="forgot_password">
 
         <div class="border border-[#c8dcee] rounded-xl bg-white px-3.5 py-2.5">
-          <input type="text" name="username" required placeholder="Username (e.g. admin, doctor, accountant)" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
+          <input type="text" name="username" required placeholder="Username" value="<?= htmlspecialchars($_POST['username'] ?? '') ?>" class="w-full text-xs font-medium outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
@@ -791,7 +759,7 @@ if ($activeTab === 'login') {
         </div>
 
         <button type="submit" class="w-full py-3 px-4 bg-[#0260a8] hover:bg-[#024f8c] text-white font-bold rounded-xl shadow-md text-sm transition cursor-pointer">
-          Reset Password &rarr;
+          Reset Password 
         </button>
 
         <div class="text-center text-xs text-[#526b88] pt-1">
@@ -806,42 +774,8 @@ if ($activeTab === 'login') {
       <div class="flex-1 h-px bg-[#d9e6f2]"></div>
     </div>
 
-    <div class="bg-[#f2f8fc] border border-[#d2e4f3] rounded-xl p-3">
-      <div class="flex items-center justify-between text-[11px] font-bold text-[#0c477d] mb-2">
-        <span>Instant 1-Click Role Access:</span>
-        <span class="text-[#0260a8] font-mono text-[10px]">Click any role below</span>
-      </div>
-      <div class="grid grid-cols-3 gap-1.5 text-[11px] font-semibold">
-        <a href="index.php?quick_login=doctor" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-user-doctor text-blue-600"></i>
-          <span>Doctor</span>
-        </a>
-        <a href="index.php?quick_login=nurse" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-user-nurse text-blue-600"></i>
-          <span>Nurse</span>
-        </a>
-        <a href="index.php?quick_login=pharmacist" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-pills text-blue-600"></i>
-          <span>Pharmacy</span>
-        </a>
-        <a href="index.php?quick_login=lab_tech" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-flask text-blue-600"></i>
-          <span>Lab</span>
-        </a>
-        <a href="index.php?quick_login=accountant" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-receipt text-blue-600"></i>
-          <span>Billing</span>
-        </a>
-        <a href="index.php?quick_login=admin" class="px-2 py-1.5 bg-white hover:bg-blue-100/60 border border-[#c8dcee] rounded-lg text-[#0c477d] transition text-center cursor-pointer flex items-center justify-center gap-1 shadow-2xs">
-          <i class="fa-solid fa-shield-halved text-blue-600"></i>
-          <span>Admin</span>
-        </a>
-      </div>
-    </div>
-
-    <div class="mt-4 text-center text-[10px] text-slate-400 font-mono">
-      Sam Junior Matumbayi (Reg: DSE-02-0171/2025) &bull; Zetech University
-    </div>
+    
+    
   </div>
 
 </body>
@@ -1605,7 +1539,7 @@ foreach ($_SESSION['patients'] as $sp) {
                 <?php endif; ?>
               </div>
               <h2 class="text-xl sm:text-2xl font-bold <?= $isDarkBlue ? 'text-white' : 'text-[#0c477d]' ?> tracking-tight mt-1">
-                Hospital Executive Operations &amp; All Modules Hub
+                Hospital Executive Operations 
               </h2>
               <p class="text-xs <?= $isDarkBlue ? 'text-slate-300' : 'text-slate-600' ?>">
                 Centralized administration interface providing immediate oversight and routing across all clinical, diagnostic, and financial modules.
@@ -1615,9 +1549,7 @@ foreach ($_SESSION['patients'] as $sp) {
               <a href="index.php?tab=registration" class="bg-[#0069c8] hover:bg-[#0057a6] text-white font-bold px-4 py-2 rounded-xl text-xs shadow-md transition flex items-center gap-2">
                 <i class="fa-solid fa-user-plus"></i><span>Register New Patient</span>
               </a>
-              <a href="index.php?tab=settings" class="<?= $isDarkBlue ? 'bg-[#0c2340] hover:bg-[#123158] text-slate-200 border-[#1b3b6f]' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300' ?> border font-bold px-3 py-2 rounded-xl text-xs transition flex items-center gap-1.5 shadow-2xs">
-                <i class="fa-solid fa-gear"></i><span>Settings</span>
-              </a>
+              
             </div>
           </div>
 
@@ -1632,8 +1564,7 @@ foreach ($_SESSION['patients'] as $sp) {
                   <span class="font-extrabold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?> text-sm"><?= htmlspecialchars($currentUser['full_name']) ?></span>
                   <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#06559d] text-white uppercase tracking-wider font-mono"><?= htmlspecialchars($currentUser['role']) ?></span>
                   <span class="text-[11px] text-emerald-400 font-bold inline-flex items-center gap-1">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Active Session
-                  </span>
+                    
                 </div>
                 <p class="text-xs <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?> mt-0.5">
                   Assigned Duty: <strong class="<?= $isDarkBlue ? 'text-slate-200' : 'text-slate-700' ?>"><?= htmlspecialchars($currentUser['department'] ?? 'Hospital Administration') ?></strong>
@@ -1738,7 +1669,7 @@ foreach ($_SESSION['patients'] as $sp) {
                   <span class="text-xs text-emerald-600 font-bold font-mono">Real-Time Department Transition</span>
                 </div>
                 <h3 class="text-base sm:text-lg font-bold <?= $isDarkBlue ? 'text-white' : 'text-slate-900' ?> mt-1">
-                  Active Outpatient Journey Across 6 Core Hospital Departments
+                  Active Outpatient Journey Across Core Hospital Departments
                 </h3>
                 <p class="text-xs <?= $isDarkBlue ? 'text-slate-400' : 'text-slate-500' ?>">
                   Move patients forward in real time: Registration &rarr; Triage Desk &rarr; Doctor Consult &rarr; Laboratory &rarr; Pharmacy &rarr; Billing &rarr; Discharged.
